@@ -1,0 +1,118 @@
+import { z } from 'zod';
+import { parseHex, toHex8, type RGBA } from '../core/color';
+import type { Vec3 } from '../anim/space';
+import { meshProblem, type Face, type Mesh } from '../model/mesh';
+import { MAX_MODEL_TRIANGLES, MAX_PARTS, modelTriangles, newPartId, type Model, type Part } from '../model/model';
+import { MODEL_SHAPES, modelShape, shapeParams, type ModelShapeId } from '../model/library';
+
+/**
+ * A 3D model in a `.pigm` file (version 6; see docs/project-format.md): its parts, each a mesh
+ * (points as a flat list of x, y, z, faces as lists of point numbers, wound anticlockwise as seen
+ * from outside), a colour, a place in the model and the part it sits on, and the model's look.
+ */
+
+/** Most points a model's part may have (three corners a triangle of the most a model may have). */
+const MAX_PART_POINTS = 3 * MAX_MODEL_TRIANGLES;
+/** Most corners a face may have. */
+const MAX_FACE_SIDES = 1024;
+
+const num = z.number().finite();
+const Hex8 = z.string().regex(/^#[0-9a-f]{8}$/i);
+const Vec3Json = z.tuple([num, num, num]);
+const Index = z.number().int().min(0).max(MAX_PART_POINTS - 1);
+
+const PartJson = z.object({
+  id: z.string().min(1).max(100),
+  name: z.string().max(200),
+  color: Hex8,
+  place: z.object({ position: Vec3Json, rotation: Vec3Json, scale: Vec3Json }),
+  parent: z.string().min(1).max(100).nullable(),
+  /** The library shape and settings that made its mesh, while it's still just that shape. */
+  shape: z
+    .object({ id: z.enum(MODEL_SHAPES.map((s) => s.id) as [ModelShapeId, ...ModelShapeId[]]), params: z.record(z.string().max(40), num) })
+    .nullable()
+    .default(null),
+  points: z.array(num).max(3 * MAX_PART_POINTS),
+  faces: z.array(z.array(Index).min(3).max(MAX_FACE_SIDES)).max(MAX_MODEL_TRIANGLES),
+  /** Faces with a colour of their own (left out: none), one entry a face. */
+  faceColors: z.array(Hex8.nullable()).max(MAX_MODEL_TRIANGLES).optional(),
+  /** Where each face's corners are on the part's picture (left out: none), one entry a face. */
+  faceUvs: z
+    .array(z.array(z.tuple([num, num])).max(MAX_FACE_SIDES).nullable())
+    .max(MAX_MODEL_TRIANGLES)
+    .optional(),
+});
+
+export const ModelJson = z.object({
+  parts: z.array(PartJson).min(1).max(MAX_PARTS),
+  look: z.object({ outline: z.boolean(), outlineColor: Hex8, outlineWidth: z.number().min(0.5).max(50) }),
+});
+
+export type ModelJsonT = z.infer<typeof ModelJson>;
+
+/** A model as written in a file. */
+export function modelToJson(m: Model): z.input<typeof ModelJson> {
+  return {
+    parts: m.parts.map((p) => {
+      const colored = p.mesh.faces.some((f) => f.color);
+      const mapped = p.mesh.faces.some((f) => f.uv);
+      return {
+        id: p.id,
+        name: p.name,
+        color: toHex8(p.color),
+        place: { position: [...p.place.position], rotation: [...p.place.rotation], scale: [...p.place.scale] },
+        parent: p.parent,
+        shape: p.shape ? { id: p.shape.id, params: { ...p.shape.params } } : null,
+        points: p.mesh.points.flat(),
+        faces: p.mesh.faces.map((f) => [...f.v]),
+        ...(colored ? { faceColors: p.mesh.faces.map((f) => (f.color ? toHex8(f.color) : null)) } : {}),
+        ...(mapped ? { faceUvs: p.mesh.faces.map((f) => (f.uv ? f.uv.map(([u, v]) => [u, v] as [number, number]) : null)) } : {}),
+      };
+    }),
+    look: { outline: m.look.outline, outlineColor: toHex8(m.look.outlineColor), outlineWidth: m.look.outlineWidth },
+  };
+}
+
+/** A model read from a file, or what's wrong with it. Duplicate part ids get fresh ones. */
+export function modelFromJson(j: ModelJsonT): { model: Model } | { problem: string } {
+  const color = (hex: string): RGBA | null => parseHex(hex);
+  const ids = new Set<string>();
+  const parts: Part[] = [];
+  for (const p of j.parts) {
+    if (p.points.length % 3 !== 0) return { problem: `part ${p.name}: its points aren’t in threes` };
+    const points: Vec3[] = [];
+    for (let i = 0; i < p.points.length; i += 3) points.push([p.points[i], p.points[i + 1], p.points[i + 2]]);
+    if (p.faceColors && p.faceColors.length !== p.faces.length) return { problem: `part ${p.name}: face colours don’t match its faces` };
+    if (p.faceUvs && p.faceUvs.length !== p.faces.length) return { problem: `part ${p.name}: face UVs don’t match its faces` };
+    const faces: Face[] = [];
+    for (let i = 0; i < p.faces.length; i++) {
+      const hex = p.faceColors?.[i] ?? null;
+      const c = hex ? color(hex) : null;
+      if (hex && !c) return { problem: 'bad colour' };
+      faces.push({ v: [...p.faces[i]], uv: p.faceUvs?.[i]?.map(([u, v]) => [u, v] as const) ?? null, color: c });
+    }
+    const mesh: Mesh = { points, faces };
+    const problem = meshProblem(mesh);
+    if (problem) return { problem: `part ${p.name}: ${problem}` };
+    const c = color(p.color);
+    if (!c) return { problem: 'bad colour' };
+    const def = p.shape ? modelShape(p.shape.id) : undefined;
+    const id = ids.has(p.id) ? newPartId() : p.id;
+    ids.add(id);
+    parts.push({
+      id,
+      name: p.name,
+      mesh,
+      color: c,
+      place: { position: [...p.place.position], rotation: [...p.place.rotation], scale: [...p.place.scale] },
+      parent: p.parent,
+      shape: def ? { id: def.id, params: shapeParams(def, p.shape!.params) } : null,
+    });
+  }
+  const outlineColor = color(j.look.outlineColor);
+  if (!outlineColor) return { problem: 'bad colour' };
+  const model: Model = { parts, look: { outline: j.look.outline, outlineColor, outlineWidth: j.look.outlineWidth } };
+  const tris = modelTriangles(model);
+  if (tris > MAX_MODEL_TRIANGLES) return { problem: `${tris} triangles (a model can have ${MAX_MODEL_TRIANGLES})` };
+  return { model };
+}

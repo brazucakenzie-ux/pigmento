@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { atomicWrite, readJsonFile } from '../../src/main/files';
 import { parseLaunchArgs } from '../../src/main/args';
-import { buildQueryWallpaperScript, buildSetWallpaperScript, runPowerShell, WALLPAPER_STYLES } from '../../src/main/powershell';
+import { buildQueryWallpaperScript, buildSetWallpaperScript, buildStartScript, quoteArg, runPowerShell, WALLPAPER_STYLES } from '../../src/main/powershell';
 import { defaultSettings, parseSettings } from '../../src/shared/settings';
 import { formatFromPath } from '../../src/shared/formats';
 
@@ -89,4 +89,22 @@ describe('wallpaper (Windows)', () => {
     },
     60000,
   );
+});
+
+describe('starting Pigmento from --mcp (through the shell)', () => {
+  it('quotes arguments as a Windows command line takes them', () => {
+    expect(quoteArg('C:\\Apps\\Pigmento')).toBe('C:\\Apps\\Pigmento');
+    expect(quoteArg('C:\\Program Files\\Pigmento')).toBe('"C:\\Program Files\\Pigmento"');
+    // Quotes inside are escaped, and so are the backslashes just before them.
+    expect(quoteArg('a "b"')).toBe('"a \\"b\\""');
+    // A trailing backslash is doubled, so it doesn't escape the closing quote.
+    expect(quoteArg('C:\\My Apps\\')).toBe('"C:\\My Apps\\\\"');
+    expect(quoteArg('')).toBe('""');
+  });
+
+  it('starts the program by Start-Process, with its arguments only when there are some', () => {
+    expect(buildStartScript(false)).toContain('Start-Process -FilePath $env:PIGMENTO_START_EXE');
+    expect(buildStartScript(false)).not.toContain('-ArgumentList');
+    expect(buildStartScript(true)).toContain('-ArgumentList $env:PIGMENTO_START_ARGS');
+  });
 });

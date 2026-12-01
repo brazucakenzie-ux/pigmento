@@ -1,3 +1,4 @@
+import { rasterizeModel, screenModel } from '../model/modelDraw';
 import { rectIntersect, type Rect } from '../core/geometry';
 import { walkLayers, type Layer, type PaintDocument } from '../doc/Document';
 import type { LayerExtras } from '../raster/blend';
@@ -83,6 +84,12 @@ export function pieceTiling(p: Piece, s: PieceState): Tiling | null {
  */
 export function drawPiece(view: PixelView, r: Rect, p: Piece, scene: Scene, light: Light = defaultLight(), alpha = 1): void {
   if (!scene.shows(p)) return;
+  if (p.model) {
+    const ps = scene.pose(p);
+    const img = rasterizeModel(screenModel(p, ps.frame, scene.space, light), r);
+    if (img.w > 0 && img.h > 0) applyImage(view, { x: img.x, y: img.y, w: img.w, h: img.h }, { data: img.data, stride: img.w, ox: img.x, oy: img.y }, 'over', ps.opacity * alpha);
+    return;
+  }
   const { state: s, placement: pl, opacity } = scene.pose(p);
   const tiling = pieceTiling(p, s);
   let img;
@@ -148,12 +155,15 @@ export function frameExtras(doc: PaintDocument, frame: number): LayerExtras | un
       for (const g of groups) drawTrailsCpu(doc, view, r, g, t.get(g.id), false);
       for (const run of drawRuns(order, hinged)) {
         for (const p of run) drawTrailsCpu(doc, view, r, p, t.get(p.id), false);
-        const visible = run.filter((p) => shown.has(p));
+        const all = run.filter((p) => shown.has(p));
+        // A model in a hinged run is drawn on its own, after the run's sheets.
+        const visible = all.filter((p) => !p.model);
         if (visible.length === 1) drawPiece(view, r, visible[0], scene, doc.light);
         else if (visible.length > 1) {
           const img = sampleProjectiveBatch(runSheets(visible, scene, doc.light), r);
           if (img.w > 0 && img.h > 0) applyImage(view, { x: img.x, y: img.y, w: img.w, h: img.h }, { data: img.data, stride: img.w, ox: img.x, oy: img.y }, 'over', 1);
         }
+        for (const m of all) if (m.model) drawPiece(view, r, m, scene, doc.light);
         for (const p of run) drawTrailsCpu(doc, view, r, p, t.get(p.id), true);
       }
       for (const g of groups) drawTrailsCpu(doc, view, r, g, t.get(g.id), true);

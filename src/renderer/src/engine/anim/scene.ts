@@ -1,3 +1,4 @@
+import { modelCorners } from '../model/modelDraw';
 import { boundsOfPoints, type Point, type Rect } from '../core/geometry';
 import { matApplyPoints } from '../core/matrix';
 import {
@@ -249,6 +250,7 @@ export class Scene {
    * the part in front of the camera.
    */
   corners(p: Piece): Point[] {
+    if (p.model) return modelCorners(p, this.pose(p).frame, this.space);
     const { width: w, height: h } = p.src;
     const pl = this.placement(p);
     if (!pl.affine) return placementOutline(pl, w, h, this.space);

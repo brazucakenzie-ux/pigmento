@@ -43,7 +43,7 @@ export interface PigmentoTestHook {
     loop: 'loop' | 'once' | 'pingpong';
     frame: number;
     selectedId: string | null;
-    pieces: { id: string; name: string; layerId: string; keys: { frame: number; easing: string }[]; kind: 'piece' | 'group'; parent: string | null; hinged: boolean; loop: 'off' | 'loop' | 'pingpong'; spinKeys: { frame: number; easing: string }[]; drawings: number[] | null; drawingLoop: { mode: 'cycle' | 'pingpong'; end: number } | null }[];
+    pieces: { id: string; name: string; layerId: string; keys: { frame: number; easing: string }[]; kind: 'piece' | 'group'; parent: string | null; hinged: boolean; loop: 'off' | 'loop' | 'pingpong'; spinKeys: { frame: number; easing: string }[]; drawings: number[] | null; drawingLoop: { mode: 'cycle' | 'pingpong'; end: number } | null; model: boolean }[];
     current: { x: number; y: number; w: number; h: number; angle: number; skew: number; opacity: number; easing: string; keyed: boolean; curved: boolean; fold: number; group: boolean; link: 'none' | 'follows' | 'hinged'; follow: { layerId: string; objectId: string; sub: number } | null; progress: number; face: boolean; faceAngle: number; trails: { id: string; kind: string; brush: string; size: number; emitter: { x: number; y: number }; colors: { pos: number }[]; keys: { frame: number; amount: number }[]; emission: number; keyed: boolean }[]; loop: string; spin: { spin: number; tilt: number; turn: number; keyed: boolean; easing: string; keys: number[]; at: number } | null } | null;
     playing: boolean;
     cels: Record<string, number[]>;
@@ -55,6 +55,9 @@ export interface PigmentoTestHook {
     cameraKeys: { frame: number; easing: string }[];
   };
   animateSelection(keepOriginal?: boolean): boolean;
+  addModel(shape: string, params?: Record<string, number>, outline?: boolean): string | null;
+  exportFrameCanvas(frame: number): OffscreenCanvas;
+  modelInfo(id: string): { shape: string | null; params: Record<string, number> | null; color: { r: number; g: number; b: number; a: number }; look: { outline: boolean; outlineColor: { r: number; g: number; b: number; a: number }; outlineWidth: number }; sheet: { x: number; y: number; w: number; h: number }; origin: { x: number; y: number } } | null;
   celMirrors(): number;
   setTimeline(change: { fps?: number; length?: number }): boolean;
   renderTimes(frames: number[]): number[];

@@ -323,7 +323,7 @@ test('on-demand setting is on by default: MCP connects without opening Pigmento,
 
     // Calling a tool opens Pigmento on demand and answers normally.
     const info = await client.callTool({ name: 'get_picture_info', arguments: {} });
-    expect(info.isError).toBeFalsy();
+    expect(info.isError, JSON.stringify(info.content)).toBeFalsy();
     expect(info.structuredContent).toMatchObject({ width: 1280, height: 800, dpi: 96 });
     expect(await canConnectPipe()).toBe(true);
   } finally {

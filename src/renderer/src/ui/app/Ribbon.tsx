@@ -299,6 +299,7 @@ function AnimateTab() {
       <RibbonGroup label={t('group.space')}>
         <ActionButton id="tool.plane" label={t('ribbon.planeTool')} />
         <ActionButton id="makeBox" />
+        <ActionButton id="addModel" />
         <div className="rb-stack rb-fields">
           <CameraField />
         </div>

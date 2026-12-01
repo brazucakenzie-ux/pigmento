@@ -1,3 +1,4 @@
+import { modelHit, screenModel } from '../model/modelDraw';
 import type { Point } from '../core/geometry';
 import { matApply, matChain, matInvert, matRotate, type Mat } from '../core/matrix';
 import { stateMatrix, type PieceState } from './interpolate';
@@ -164,6 +165,10 @@ export function pieceAt(pieces: readonly Piece[], scene: Scene, p: Point): Piece
   for (let i = pieces.length - 1; i >= 0; i--) {
     const piece = pieces[i];
     if (!scene.shows(piece)) continue;
+    if (piece.model) {
+      if (modelHit(screenModel(piece, scene.pose(piece).frame, scene.space, null), p)) return piece;
+      continue;
+    }
     const q = docToPixel(piece, scene, p);
     if (!q) continue;
     const x = Math.floor(q.x);

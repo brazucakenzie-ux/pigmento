@@ -670,25 +670,30 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - Shadows cast onto other pieces, and reflections.
 
 **Stop 9A — Models in pictures**
-- [ ] 9.0 First, check whether 1.4.2's standby bridge still lets a Pigmento started by `--mcp` hold the client's pipes (a client should finish disconnecting while Pigmento stays open). Fix it if it does, with a test that connects while Pigmento isn't running (+ e2e)
-- [ ] 9.1 Meshes and models: points and polygon faces (with a UV per corner), and parts, each with its own pivot, placement and colour. A framework-free module, ready for the editing operations to come (+ unit tests)
-- [ ] 9.2 The 3D shape library, each shape with its sizes (+ unit tests):
+- [x] 9.0 First, check whether 1.4.2's standby bridge still lets a Pigmento started by `--mcp` hold the client's pipes (a client should finish disconnecting while Pigmento stays open). Fix it if it does, with a test that connects while Pigmento isn't running (+ e2e)
+- [x] 9.1 Meshes and models: points and polygon faces (with a UV per corner), and parts, each with its own pivot, placement and colour. A framework-free module, ready for the editing operations to come (+ unit tests)
+- [x] 9.2 The 3D shape library, each shape with its sizes (+ unit tests):
   - box and wedge
   - pyramid and prism (3–12 sides)
   - cylinder and cone (3–32 sides)
   - low-poly sphere (rings and segments)
   - torus and plane
-- [ ] 9.3 A model as a piece: Add model (from the library) on a pixels layer makes a piece of a new kind, model (+ unit tests, e2e):
+- [x] 9.3 A model as a piece: Add model (from the library) on a pixels layer makes a piece of a new kind, model (+ unit tests, e2e):
   - placed by the camera
   - with keyframes for everything sheets have (including tilt, turn, depth and spin)
   - following paths, with trails
   - a row in the timeline like any piece
-- [ ] 9.4 Drawing models (+ unit tests, e2e comparing GPU and CPU):
+- [x] 9.4 Drawing models (+ unit tests, e2e comparing GPU and CPU):
   - WebGL 2 with a depth buffer, flat shading by the light (and its shade setting), and ink outlines
   - sorted with sheets by depth
   - the CPU renderer, for saving flat images and for the tests
-- [ ] 9.5 Saved in `.pigm` version 6 when there are models (+ unit tests)
-- [ ] 9.6 E2e: a low-poly cone and a box, made models, turn and move along a path with a trail, and are exported as a GIF checked frame by frame; saved and opened again; `npm run check` green; report
+- [x] 9.5 Saved in `.pigm` version 6 when there are models (+ unit tests)
+- [x] 9.6 E2e: a low-poly cone and a box, made models, turn and move along a path with a trail, and are exported as a GIF checked frame by frame; saved and opened again; `npm run check` green; report
+- Stop 9A notes: lint, type-check, 737 unit tests and 187 e2e tests pass (21 opt-in skipped). In the first full run, 1.4.2's on-demand assistant test failed once (its first tool call came back as an error). It passed on its own, in three repeats of both assistant test files, and in a second full run. Its check now prints the error if it fails again.
+  - 9.0: 1.4.2's standby bridge still let the Pigmento it started hold the client's pipes, so a client couldn't finish disconnecting until Pigmento closed. Pigmento is now started through PowerShell's `Start-Process`, which hands it none of the bridge's handles.
+  - A model is a piece with a `model`. Its sheet is a clear one the size of its front view, and the model's origin is fixed on that sheet, so its pivot can be moved like a sheet's. The GPU draws its triangles with a depth buffer; the CPU rasterizes the same triangles for flat saves, the colour picker and the tests. Where both draw, under 3 % of sampled points differ (the GPU smooths edges). Models sort with sheets by their middle, and are picked by their triangles.
+  - Until the editor arrives in 9B, **Edit model…** in the options bar reopens the Model dialog on a model. It changes its shape, sizes, colour and ink in one undo step, keeping its place and moves. The dialog's preview turns the model (still with reduced motion). New models start a light clay colour, because shading can't show on the default black.
+  - The story test makes the cone red: in a few GIF frames the palette made light grey smoke slightly blue, so it read as the clay-coloured cone.
 
 **Stop 9B — The model editor: parts and profiles**
 - [ ] 9.7 The editor: Edit model opens it over the canvas, with a view to turn, pan and zoom; Front, Side, Top and Perspective; a ground grid and axes; Done and Esc; undo for every change (+ e2e)
