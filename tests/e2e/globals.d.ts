@@ -55,7 +55,8 @@ export interface PigmentoTestHook {
     cameraKeys: { frame: number; easing: string }[];
   };
   animateSelection(keepOriginal?: boolean): boolean;
-  addModel(shape: string, params?: Record<string, number>): string | null;
+  addModel(shape: string, params?: Record<string, number>, outline?: boolean): string | null;
+  modelInfo(id: string): { shape: string | null; params: Record<string, number> | null; color: { r: number; g: number; b: number; a: number }; look: { outline: boolean; outlineColor: { r: number; g: number; b: number; a: number }; outlineWidth: number }; sheet: { x: number; y: number; w: number; h: number }; origin: { x: number; y: number } } | null;
   celMirrors(): number;
   setTimeline(change: { fps?: number; length?: number }): boolean;
   renderTimes(frames: number[]): number[];

@@ -58,6 +58,9 @@ export interface AnimHost {
   animationChanged(r: Rect | null): void;
 }
 
+/** How strongly a new model is shaded by the light (its faces' tones are what make it read as 3D). */
+export const MODEL_SHADE = 0.6;
+
 export interface PieceInfo {
   id: string;
   name: string;
@@ -151,6 +154,8 @@ export interface PieceFields {
   fold: number;
   /** It's a group (it carries linked pieces and is never drawn). */
   group: boolean;
+  /** It's a 3D model. */
+  model: boolean;
   /** What it follows: nothing, another piece's pixels, or an edge it's hinged to. */
   link: 'none' | 'follows' | 'hinged';
   /** It's in a group's tree (or is the group): Centre pivot applies. */
@@ -490,6 +495,7 @@ export class AnimationController {
       turn: s.turn * DEG,
       fold: s.fold * DEG,
       group: p.kind === 'group',
+      model: p.model !== null,
       link: p.link ? (p.link.hinge ? 'hinged' : 'follows') : 'none',
       inGroup: rootOf(this.doc.pieces, p).kind === 'group',
       back: p.back,
@@ -1245,27 +1251,15 @@ export class AnimationController {
    * no room for another piece.
    */
   addModel(model: Model, layerId: string, at: Point, label: I18nKey = 'history.addModel'): Piece | null {
-    const tris = modelTriangles(model);
-    if (tris > MAX_MODEL_TRIANGLES) {
-      this.host.notify('error', 'notice.modelTriangles', { n: tris, max: MAX_MODEL_TRIANGLES });
-      return null;
-    }
-    const total = tris + this.doc.pieces.reduce((t, p) => t + (p.model ? modelTriangles(p.model) : 0), 0);
-    if (total > MAX_PICTURE_TRIANGLES) {
-      this.host.notify('error', 'notice.pictureTriangles', { n: total, max: MAX_PICTURE_TRIANGLES });
-      return null;
-    }
-    const b = modelBounds(model) ?? { min: [0, 0, 0], max: [1, 1, 1] };
-    // Its front view's box: the sheet that places it, the model's origin at its pivot.
-    const w = Math.max(1, Math.ceil(b.max[0] - b.min[0]));
-    const h = Math.max(1, Math.ceil(b.max[1] - b.min[1]));
+    if (!this.modelFits(model, null)) return null;
+    const { w, h, pivot } = modelSheet(model);
     if (!this.canAdd() || !this.fits(w, h)) return null;
-    const pivot = { x: -b.min[0], y: -b.min[1] };
     const home = { x: Math.round(at.x - pivot.x), y: Math.round(at.y - pivot.y), w, h };
     const n = this.doc.pieces.filter((p) => p.model).length + 1;
     const piece = makePiece(newPieceId(), this.namer(n, 'model'), layerId, new Surface(w, h), home, this.frame);
     piece.model = model;
     piece.pivot = pivot;
+    piece.shade = MODEL_SHADE;
     // Tilted and turned a little, so its top and a side show beside its front (as a new box).
     piece.keyframes = [{ ...piece.keyframes[0], x: home.x + pivot.x, y: home.y + pivot.y, tilt: (-20 * Math.PI) / 180, turn: (-30 * Math.PI) / 180 }];
     this.change(label, () => {
@@ -1275,6 +1269,40 @@ export class AnimationController {
     this.selectedId = piece.id;
     this.host.animationChanged(null);
     return this.piece(piece.id);
+  }
+
+  /**
+   * Give model piece `id` a new model (its shape, sizes, colours or look changed): one undo
+   * step, its origin (the pivot) keeping its place in the picture. False (and says why) when it's
+   * too big, false too when it isn't a model.
+   */
+  setModel(id: string, model: Model, label: I18nKey = 'history.modelChange'): boolean {
+    const p = this.piece(id);
+    if (!p?.model || p.model === model) return false;
+    if (!this.modelFits(model, p)) return false;
+    const { w, h, pivot } = modelSheet(model);
+    if (!this.fits(w, h)) return false;
+    return this.change(label, () => {
+      const i = this.doc.pieces.indexOf(p);
+      const at = { x: p.home.x + p.pivot.x, y: p.home.y + p.pivot.y };
+      this.doc.pieces[i] = { ...p, model, pivot, home: { x: at.x - pivot.x, y: at.y - pivot.y, w, h }, src: new Surface(w, h) };
+      return true;
+    });
+  }
+
+  /** The model isn't too big, on its own or with the picture's other models (`instead`'s left out); says why when it is. */
+  private modelFits(model: Model, instead: Piece | null): boolean {
+    const tris = modelTriangles(model);
+    if (tris > MAX_MODEL_TRIANGLES) {
+      this.host.notify('error', 'notice.modelTriangles', { n: tris, max: MAX_MODEL_TRIANGLES });
+      return false;
+    }
+    const total = tris + this.doc.pieces.reduce((t, q) => t + (q.model && q !== instead ? modelTriangles(q.model) : 0), 0);
+    if (total > MAX_PICTURE_TRIANGLES) {
+      this.host.notify('error', 'notice.pictureTriangles', { n: total, max: MAX_PICTURE_TRIANGLES });
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -1634,13 +1662,19 @@ export class AnimationController {
   }
 }
 
+/** A model's front view's box: the sheet that places it, the model's origin at its pivot. */
+function modelSheet(model: Model): { w: number; h: number; pivot: Point } {
+  const b = modelBounds(model) ?? { min: [0, 0, 0], max: [1, 1, 1] };
+  return { w: Math.max(1, Math.ceil(b.max[0] - b.min[0])), h: Math.max(1, Math.ceil(b.max[1] - b.min[1])), pivot: { x: -b.min[0], y: -b.min[1] } };
+}
+
 /** Two snapshots hold the same animation (pixels are compared by identity). */
 function sameAnim(a: AnimSnapshot, b: AnimSnapshot): boolean {
   if (a.fps !== b.fps || a.length !== b.length || a.loop !== b.loop || a.pieces.length !== b.pieces.length) return false;
   if (a.camera.x !== b.camera.x || a.camera.y !== b.camera.y || a.camera.strength !== b.camera.strength) return false;
   if (a.light.angle !== b.light.angle || a.light.height !== b.light.height) return false;
   if (JSON.stringify(a.cameraKeys) !== JSON.stringify(b.cameraKeys)) return false;
-  if (a.pieces.some((p, i) => p.src !== b.pieces[i].src || !sameSurfaces(p.drawings, b.pieces[i].drawings))) return false;
+  if (a.pieces.some((p, i) => p.src !== b.pieces[i].src || p.model !== b.pieces[i].model || !sameSurfaces(p.drawings, b.pieces[i].drawings))) return false;
   return JSON.stringify(a.pieces.map(strip)) === JSON.stringify(b.pieces.map(strip));
 }
 
@@ -1655,9 +1689,9 @@ function sameSurfaces(a: readonly Cel[] | null, b: readonly Cel[] | null): boole
   return a.length === b.length && a.every((c, i) => c.surface === b[i].surface);
 }
 
-/** A piece without its pixels, for comparing states. */
-function strip(p: Piece): Omit<Piece, 'src' | 'drawings'> & { drawings: number[] | null } {
-  const { src: _src, drawings, ...rest } = p;
+/** A piece without its pixels or model (compared by identity), for comparing states. */
+function strip(p: Piece): Omit<Piece, 'src' | 'drawings' | 'model'> & { drawings: number[] | null } {
+  const { src: _src, model: _model, drawings, ...rest } = p;
   return { ...rest, drawings: drawings && drawings.map((c) => c.start) };
 }
 

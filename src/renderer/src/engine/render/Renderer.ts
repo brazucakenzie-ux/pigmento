@@ -1,3 +1,4 @@
+import { rasterizeModel, screenModel } from '../model/modelDraw';
 import { toCss } from '../core/color';
 import { rectIntersect, rectUnion, type Rect } from '../core/geometry';
 import { walkLayers, type GroupLayer, type Layer, type PaintDocument, type RasterLayer, type VectorLayer } from '../doc/Document';
@@ -328,9 +329,12 @@ export class Renderer {
     for (const g of groups) this.drawTrails(ctx, g, trails.get(g.id)!, false, area, alpha);
     for (const run of drawRuns(order, hingedIds(this.doc.pieces))) {
       for (const p of run) this.drawTrails(ctx, p, trails.get(p.id), false, area, alpha);
-      const visible = run.filter(shown);
+      const all = run.filter(shown);
+      // A model in a hinged run is drawn on its own, after the run's sheets.
+      const visible = all.filter((p) => !p.model);
       if (visible.length > 1) this.drawJoined(ctx, visible, scene, area, alpha);
       else if (visible.length === 1) this.drawOne(ctx, visible[0], scene, area, alpha);
+      for (const m of all) if (m.model) this.drawOne(ctx, m, scene, area, alpha);
       for (const p of run) this.drawTrails(ctx, p, trails.get(p.id), true, area, alpha);
     }
     for (const g of groups) this.drawTrails(ctx, g, trails.get(g.id)!, true, area, alpha);
@@ -348,6 +352,10 @@ export class Renderer {
 
   /** One piece as `scene` has it, inside `area`, at `alpha` times its own opacity. */
   private drawOne(ctx: Ctx2D | CanvasRenderingContext2D, p: Piece, scene: Scene, area: Rect, alpha: number, src: Surface = scene.src(p)): void {
+    if (p.model) {
+      this.drawModel(ctx, p, scene, area, alpha);
+      return;
+    }
     const { state: st, placement: pl, opacity } = scene.pose(p);
     ctx.save();
     ctx.globalAlpha = opacity * alpha;
@@ -449,6 +457,23 @@ export class Renderer {
     const c = new OffscreenCanvas(img.w, img.h);
     ctx2d(c).putImageData(new ImageData(img.data as Uint8ClampedArray<ArrayBuffer>, img.w, img.h), 0, 0);
     ctx.drawImage(c, img.x, img.y);
+  }
+
+  /** A model piece: on the GPU with a depth buffer, or rasterized on the CPU if it can't. */
+  private drawModel(ctx: Ctx2D | CanvasRenderingContext2D, p: Piece, scene: Scene, area: Rect, alpha: number): void {
+    const ps = scene.pose(p);
+    const sm = screenModel(p, ps.frame, scene.space, this.doc.light);
+    ctx.save();
+    ctx.globalAlpha = ps.opacity * alpha;
+    if (!this.planes.drawModel(ctx, sm, area)) {
+      const img = rasterizeModel(sm, area);
+      if (img.w > 0 && img.h > 0) {
+        const c = new OffscreenCanvas(img.w, img.h);
+        ctx2d(c).putImageData(new ImageData(img.data as Uint8ClampedArray<ArrayBuffer>, img.w, img.h), 0, 0);
+        ctx.drawImage(c, img.x, img.y);
+      }
+    }
+    ctx.restore();
   }
 
   /** True when pieces in 3D are drawn on the GPU (false: the CPU path stands in). */

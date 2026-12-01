@@ -1602,11 +1602,6 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     });
   }
 
-  /**
-   * A piece from a whole picture (a placed image file or the clipboard): centred on the canvas
-   * and free to hang off it, on the active pixel layer, or on a new pixel layer when the active
-   * layer is a shape layer or a group. One undo step.
-   */
   /** Add a 3D model as a piece in the middle of the picture, on the active pixels layer (or a new one): one undo step. Its id, or null. */
   addModel(model: Model): string | null {
     this.commitLive(true);
@@ -1621,6 +1616,11 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     });
   }
 
+  /**
+   * A piece from a whole picture (a placed image file or the clipboard): centred on the canvas
+   * and free to hang off it, on the active pixel layer, or on a new pixel layer when the active
+   * layer is a shape layer or a group. One undo step.
+   */
   addPieceImage(img: ImageBuf, label: 'history.placeImage' | 'history.pasteAsPiece'): boolean {
     this.commitLive(true);
     const active = this.doc.activeLayer;

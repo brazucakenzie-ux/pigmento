@@ -362,8 +362,18 @@ export function installTestHook(): void {
       engine.setSelection(Selection.fromRect({ x, y, w, h }, engine.doc.width, engine.doc.height)),
     /** Pieces, keyframes and the timeline. */
     anim: () => engine.anim.info(),
-    /** Add a model of one library shape (as the Model dialog does): its piece id. */
-    addModel: (shape: string, params: Record<string, number> = {}) => engine.addModel(modelFromShape(shape as ModelShapeId, params, { r: 200, g: 60, b: 60, a: 255 }, shape)),
+    /** Add a model of one library shape (as the Model dialog does), with an ink outline if asked: its piece id. */
+    addModel: (shape: string, params: Record<string, number> = {}, outline = false) => {
+      const m = modelFromShape(shape as ModelShapeId, params, { r: 200, g: 60, b: 60, a: 255 }, shape);
+      return engine.addModel(outline ? { ...m, look: { ...m.look, outline: true } } : m);
+    },
+    /** A model piece's model: the shape and settings that made it, its colour and ink, its sheet and where its origin is. */
+    modelInfo: (id: string) => {
+      const p = engine.anim.piece(id);
+      if (!p?.model) return null;
+      const part = p.model.parts[0];
+      return { shape: part.shape?.id ?? null, params: part.shape ? { ...part.shape.params } : null, color: { ...part.color }, look: { ...p.model.look, outlineColor: { ...p.model.look.outlineColor } }, sheet: { ...p.home }, origin: { x: p.home.x + p.pivot.x, y: p.home.y + p.pivot.y } };
+    },
     animateSelection: (keepOriginal = false) => engine.animateSelection(keepOriginal),
     setFrame: (frame: number) => engine.anim.setFrame(frame),
     setPieceKey: (id: string, frame: number, change: Partial<Record<'x' | 'y' | 'sx' | 'sy' | 'angle' | 'skew' | 'opacity' | 'scrollX' | 'scrollY' | 'depth' | 'tilt' | 'turn', number>>) =>

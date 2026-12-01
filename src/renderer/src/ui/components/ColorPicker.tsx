@@ -158,3 +158,21 @@ export function ColorFields({ value, onChange }: { value: RGBA; onChange: (c: RG
     </div>
   );
 }
+
+/** A compact opaque colour: a swatch that opens the picker under it, and a button to use the primary colour. */
+export function ColorSwatchField({ value, onChange, label, primary }: { value: RGBA; onChange: (c: RGBA) => void; label: string; primary: RGBA }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="row">
+        <button type="button" className="filter-swatch" aria-label={`${label}: ${toHex6(value)}`} aria-expanded={open} data-tip={t('filterDialog.pickColor')} onClick={() => setOpen((o) => !o)}>
+          <span style={{ background: toHex6(value) }} />
+        </button>
+        <button type="button" className="btn small" onClick={() => onChange({ ...primary, a: 255 })}>
+          {t('filterDialog.usePrimary')}
+        </button>
+      </div>
+      {open ? <ColorPicker value={value} onChange={(c) => onChange({ ...c, a: 255 })} /> : null}
+    </>
+  );
+}

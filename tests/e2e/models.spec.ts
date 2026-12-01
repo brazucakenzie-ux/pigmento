@@ -66,3 +66,68 @@ test('a model can’t be painted on or drawn frame by frame, and says why', asyn
   await ribbon.getByRole('button', { name: 'New drawing' }).click();
   await expect(page.locator('.toast', { hasText: 'A 3D model can’t be drawn frame by frame.' })).toBeVisible();
 });
+
+test('Edit model… changes its shape, sizes and ink in one undo step, its place and moves kept', async () => {
+  const { page } = h;
+  await page.getByRole('tab', { name: 'Animate' }).click();
+  await page.locator('.ribbon').getByRole('button', { name: 'Model…' }).click();
+  const make = page.getByRole('dialog', { name: 'Make a model' });
+  await expect(make.getByRole('img', { name: 'Preview of the model, turning' })).toBeVisible();
+  await make.getByRole('button', { name: 'Make' }).click();
+  await expect(make).toBeHidden();
+  const id = (await page.evaluate(() => window.__pigmentoTest!.anim())).pieces[0].id;
+  await page.evaluate((id) => window.__pigmentoTest!.setPieceKey(id, 12, { x: 900 }), id);
+  const before = (await page.evaluate((id) => window.__pigmentoTest!.modelInfo(id), id))!;
+  expect(before).toMatchObject({ shape: 'box', look: { outline: false } });
+
+  await page.getByRole('button', { name: 'Edit model…' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Edit model' });
+  await expect(dlg.getByRole('combobox', { name: 'Shape' })).toHaveValue('box');
+  await expect(dlg.getByRole('textbox', { name: 'Width' })).toHaveValue(String(before.params!.width));
+  await dlg.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Cylinder' });
+  await dlg.getByRole('textbox', { name: 'Height' }).fill('300');
+  await dlg.getByRole('textbox', { name: 'Height' }).press('Tab');
+  await dlg.getByRole('checkbox', { name: 'Ink outline' }).check();
+  await dlg.getByRole('textbox', { name: 'Ink width' }).fill('5');
+  await dlg.getByRole('textbox', { name: 'Ink width' }).press('Tab');
+  await dlg.getByRole('button', { name: 'OK' }).click();
+  await expect(dlg).toBeHidden();
+
+  const after = (await page.evaluate((id) => window.__pigmentoTest!.modelInfo(id), id))!;
+  expect(after).toMatchObject({ shape: 'cylinder', params: { height: 300 }, look: { outline: true, outlineWidth: 5 }, origin: before.origin });
+  expect(after.sheet.h).toBe(300);
+  const anim = await page.evaluate(() => window.__pigmentoTest!.anim());
+  expect(anim.pieces[0].keys.map((k) => k.frame)).toEqual([0, 12]);
+  expect(await page.locator('.history-list button').allTextContents()).toContain('Change model');
+
+  // One undo step back to the box.
+  await page.keyboard.press('Control+z');
+  expect(await page.evaluate((id) => window.__pigmentoTest!.modelInfo(id), id)).toEqual(before);
+  // Opened and closed with nothing changed: no step.
+  const steps = (await page.locator('.history-list button').allTextContents()).length;
+  await page.getByRole('button', { name: 'Edit model…' }).click();
+  await dlg.getByRole('button', { name: 'OK' }).click();
+  await expect(dlg).toBeHidden();
+  expect((await page.locator('.history-list button').allTextContents()).length).toBe(steps);
+});
+
+test('the screen (GPU) and flat saves (CPU) draw models alike, ink and all', async () => {
+  const { page } = h;
+  const box = await page.evaluate(() => window.__pigmentoTest!.addModel('box', { width: 220, height: 160, depth: 140 }, true));
+  await page.evaluate((id) => window.__pigmentoTest!.setPieceKey(id!, 0, { x: 480, y: 400 }), box);
+  const cone = await page.evaluate(() => window.__pigmentoTest!.addModel('cone', { sides: 8, height: 260 }));
+  await page.evaluate((id) => window.__pigmentoTest!.setPieceKey(id!, 0, { x: 820, y: 400 }), cone);
+  const points: { x: number; y: number }[] = [];
+  for (let y = 240; y <= 560; y += 6) for (let x = 330; x <= 960; x += 6) points.push({ x, y });
+  const { gpu, cpu } = await page.evaluate(async (pts) => {
+    const t = window.__pigmentoTest!;
+    return { gpu: await t.screenPixels(pts), cpu: pts.map((p) => t.pixel(p.x, p.y)) };
+  }, points);
+  const differ = points.filter((_, i) => Math.max(Math.abs(gpu[i].r - cpu[i].r), Math.abs(gpu[i].g - cpu[i].g), Math.abs(gpu[i].b - cpu[i].b)) > 8).length;
+  const model = cpu.filter((c) => c.g < 200).length;
+  const ink = cpu.filter((c) => c.r < 60 && c.g < 60 && c.b < 60).length;
+  // Plenty of model and some ink, and they agree but for the GPU's smoothed edges.
+  expect(model).toBeGreaterThan(points.length * 0.15);
+  expect(ink).toBeGreaterThan(20);
+  expect(differ).toBeLessThan(points.length * 0.03);
+});

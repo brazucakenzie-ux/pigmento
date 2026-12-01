@@ -3501,3 +3501,20 @@ dialog.tour::backdrop {
   padding-top: 0;
   border-top: none;
 }
+
+/* Make a model / Edit model: the model turning above its settings. */
+.dialog.model-dialog {
+  width: min(480px, 92vw);
+}
+.model-preview {
+  display: block;
+  margin: 0 auto 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-input);
+}
+.model-color {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}

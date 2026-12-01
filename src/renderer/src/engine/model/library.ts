@@ -219,7 +219,10 @@ export function shapeParams(def: ModelShapeDef, given: Readonly<Record<string, n
 /** A model of one part: a library shape with its settings, in a colour. */
 export function modelFromShape(id: ModelShapeId, given: Readonly<Record<string, number>>, color: RGBA, name: string): Model {
   const place = { position: [0, 0, 0] as Vec3, rotation: [0, 0, 0] as Vec3, scale: [1, 1, 1] as Vec3 };
-  return { parts: [{ id: newPartId(), name, mesh: buildShape(id, given), color: { ...color }, place, parent: null }], look: { ...DEFAULT_LOOK } };
+  const def = modelShape(id);
+  if (!def) throw new Error(`No 3D shape ${id}`);
+  const params = shapeParams(def, given);
+  return { parts: [{ id: newPartId(), name, mesh: def.build(params), color: { ...color }, place, parent: null, shape: { id, params } }], look: { ...DEFAULT_LOOK } };
 }
 
 /** A shape from the library, built with its settings (kept in range). */

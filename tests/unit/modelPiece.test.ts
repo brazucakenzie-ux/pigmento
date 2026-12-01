@@ -3,7 +3,7 @@ import { PaintDocument } from '@engine/doc/Document';
 import { History } from '@engine/history/History';
 import { AnimationController, type AnimHost } from '@engine/anim/AnimationController';
 import { buildShape, modelFromShape } from '@engine/model/library';
-import { DEFAULT_LOOK, MAX_MODEL_TRIANGLES, type Model } from '@engine/model/model';
+import { DEFAULT_LOOK, HOME_PLACE, MAX_MODEL_TRIANGLES, type Model } from '@engine/model/model';
 import { Scene } from '@engine/anim/scene';
 
 const RED = { r: 200, g: 60, b: 60, a: 255 };
@@ -63,6 +63,46 @@ describe('a model as a piece', () => {
     expect(anim.canPaint(p)).toBe(false);
     expect(anim.newDrawing(p.id, false)).toBe(false);
     expect(told).toEqual(['notice.modelNoPaint', 'notice.modelNoDrawings']);
+  });
+
+  it('can be given a new model (its shape or look changed) in one undo step, its origin staying put', () => {
+    const { doc, anim, history, told, layer } = setup();
+    const p = anim.addModel(modelFromShape('box', { width: 100, height: 60, depth: 40 }, RED, 'Box'), layer, { x: 400, y: 300 })!;
+    anim.setKey(p.id, 10, { x: 600 });
+    const old = p.model!;
+    const bigger: Model = { ...modelFromShape('box', { width: 200, height: 100, depth: 40 }, RED, 'Box'), look: { ...DEFAULT_LOOK, outline: true } };
+    const steps = history.length;
+    expect(anim.setModel(p.id, bigger)).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    const q = anim.piece(p.id)!;
+    expect(q.model).toBe(bigger);
+    // Its sheet is the new front view, its origin (the pivot) where it was; its moves are kept.
+    expect(q.home).toEqual({ x: 300, y: 250, w: 200, h: 100 });
+    expect(q.pivot).toEqual({ x: 100, y: 50 });
+    expect([q.src.width, q.src.height]).toEqual([200, 100]);
+    expect(q.keyframes.map((k) => [k.frame, k.x])).toEqual([
+      [0, 400],
+      [10, 600],
+    ]);
+    // The same model again isn't a step; a model isn't given to a sheet.
+    expect(anim.setModel(p.id, bigger)).toBe(false);
+    expect(history.length).toBe(steps + 1);
+    history.undo();
+    expect(anim.piece(p.id)!.model).toBe(old);
+    expect(anim.piece(p.id)!.home).toEqual({ x: 350, y: 270, w: 100, h: 60 });
+    history.redo();
+    expect(anim.piece(p.id)!.model).toBe(bigger);
+    expect(doc.pieces).toHaveLength(1);
+    // Too many triangles: refused, and says why.
+    const sphere = buildShape('sphere', { sides: 32, rings: 16 });
+    const big: Model = { parts: Array.from({ length: Math.ceil(MAX_MODEL_TRIANGLES / 960) + 1 }, (_, i) => ({ id: `s${i}`, name: '', mesh: sphere, color: RED, place: HOME_PLACE, parent: null })), look: DEFAULT_LOOK };
+    expect(anim.setModel(p.id, big)).toBe(false);
+    expect(told.at(-1)).toBe('notice.modelTriangles');
+  });
+
+  it('remembers the library shape and settings that made it', () => {
+    const m = modelFromShape('cone', { sides: 7, height: 500 }, RED, 'Cone');
+    expect(m.parts[0].shape).toEqual({ id: 'cone', params: expect.objectContaining({ sides: 7, height: 500 }) });
   });
 
   it('is refused when it, or the picture’s models together, would have too many triangles', () => {

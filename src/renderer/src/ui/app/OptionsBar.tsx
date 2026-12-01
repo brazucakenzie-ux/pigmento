@@ -541,6 +541,11 @@ function PieceFields({ plane = false }: { plane?: boolean }) {
   };
   return (
     <>
+      {info.model ? (
+        <button type="button" className="btn" onClick={() => engine.anim.selectedId && openDialog({ kind: 'model', piece: engine.anim.selectedId })}>
+          {t('piece.editModel')}
+        </button>
+      ) : null}
       <button
         type="button"
         className="icon-btn"
@@ -600,7 +605,7 @@ function PieceFields({ plane = false }: { plane?: boolean }) {
           <span className="unit">%</span>
         </span>
       ) : null}
-      {plane && !group ? (
+      {plane && !group && !info.model ? (
         <label className="opt">
           <span>{t('piece.back')}</span>
           <select

@@ -683,7 +683,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - with keyframes for everything sheets have (including tilt, turn, depth and spin)
   - following paths, with trails
   - a row in the timeline like any piece
-- [ ] 9.4 Drawing models (+ unit tests, e2e comparing GPU and CPU):
+- [x] 9.4 Drawing models (+ unit tests, e2e comparing GPU and CPU):
   - WebGL 2 with a depth buffer, flat shading by the light (and its shade setting), and ink outlines
   - sorted with sheets by depth
   - the CPU renderer, for saving flat images and for the tests

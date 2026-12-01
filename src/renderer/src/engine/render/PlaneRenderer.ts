@@ -1,4 +1,5 @@
-import type { Rect } from '../core/geometry';
+import { rectIntersect, type Rect } from '../core/geometry';
+import type { ScreenModel } from '../model/modelDraw';
 import { TILE_SIZE, type Surface, type Tile } from '../raster/Surface';
 import type { Homography } from '../raster/warp';
 import type { Tiling } from '../anim/pieceSample';
@@ -32,6 +33,27 @@ out vec4 outColor;
 void main() {
   vec4 c = texture(uTex, vQ / uSize);
   outColor = vec4(c.rgb * uShade, c.a);
+}`;
+
+/** A model's triangles: corners in device pixels times distance, depth from the distance, a flat colour each. */
+const MESH_VS = `#version 300 es
+in vec3 aP;
+in vec4 aQ;
+uniform vec4 uView;
+uniform vec2 uDepth;
+out vec4 vC;
+void main() {
+  float d = clamp((aP.z - uDepth.x) / (uDepth.y - uDepth.x), 0.0, 1.0) * 2.0 - 1.0;
+  gl_Position = vec4(2.0 * (aP.x - uView.x * aP.z) / uView.z - aP.z, aP.z - 2.0 * (aP.y - uView.y * aP.z) / uView.w, d * aP.z, aP.z);
+  vC = aQ;
+}`;
+
+const MESH_FS = `#version 300 es
+precision highp float;
+in vec4 vC;
+out vec4 outColor;
+void main() {
+  outColor = vC;
 }`;
 
 /**
@@ -199,6 +221,8 @@ export class PlaneRenderer {
   private sheet: Program | null = null;
   private plane: Program | null = null;
   private batch: Program | null = null;
+  private mesh: Program | null = null;
+  private meshBuffer: WebGLBuffer | null = null;
   private puff: (Program & { attrs: { q: number; mid: number; across: number; color: number } }) | null = null;
   private puffCorners: WebGLBuffer | null = null;
   private puffBuffer: WebGLBuffer | null = null;
@@ -225,7 +249,7 @@ export class PlaneRenderer {
     if (this.failed || this.lost || typeof OffscreenCanvas === 'undefined') return null;
     try {
       const canvas = new OffscreenCanvas(256, 256);
-      const gl = canvas.getContext('webgl2', { antialias: true, premultipliedAlpha: true, alpha: true, depth: false, stencil: false, preserveDrawingBuffer: false });
+      const gl = canvas.getContext('webgl2', { antialias: true, premultipliedAlpha: true, alpha: true, depth: true, stencil: false, preserveDrawingBuffer: false });
       if (!gl) {
         this.failed = true;
         return null;
@@ -246,6 +270,8 @@ export class PlaneRenderer {
       this.sheet = this.program(gl, SHEET_VS, SHEET_FS, ['uH', 'uView', 'uTex', 'uSize', 'uShade']);
       this.plane = this.program(gl, PLANE_VS, PLANE_FS, ['uInv', 'uView', 'uTex', 'uSize', 'uScroll', 'uWrap', 'uShade']);
       this.batch = this.program(gl, BATCH_VS, BATCH_FS, ['uView', 'uTex', 'uSize', 'uShade', 'uOpacity']);
+      this.mesh = this.program(gl, MESH_VS, MESH_FS, ['uView', 'uDepth']);
+      this.meshBuffer = gl.createBuffer();
       const puff = this.program(gl, PUFF_VS, PUFF_FS, ['uM', 'uView', 'uTip']);
       this.puff = { ...puff, attrs: { q: gl.getAttribLocation(puff.prog, 'aQ'), mid: gl.getAttribLocation(puff.prog, 'aMid'), across: gl.getAttribLocation(puff.prog, 'aAcross'), color: gl.getAttribLocation(puff.prog, 'aColor') } };
       this.puffCorners = gl.createBuffer();
@@ -511,6 +537,97 @@ export class PlaneRenderer {
         target.restore();
       }
     }
+    return true;
+  }
+
+  /**
+   * A 3D model (see model/modelDraw) drawn into the target inside `area` (document pixels),
+   * opaque with a depth buffer so its parts cut through each other right, then laid on with the
+   * target's own transform, clip and alpha (its opacity). False when the GPU can't.
+   */
+  drawModel(target: Ctx2D, sm: ScreenModel, area: Rect): boolean {
+    const gl = this.init();
+    if (!gl || !this.canvas || !this.mesh || gl.isContextLost()) return false;
+    const m = target.getTransform();
+    const nTri = sm.tris.length / 9;
+    const nInk = sm.ink ? sm.ink.length / 9 : 0;
+    if (nTri + nInk === 0) return true;
+    // Corners in device pixels times distance, and a premultiplied colour (opaque faces, opaque ink).
+    const data = new Float32Array((nTri + nInk) * 3 * 7);
+    const put = (src: Float32Array, k: number, at: number, c: ArrayLike<number>) => {
+      for (let v = 0; v < 3; v++) {
+        const i = k * 9 + v * 3;
+        const [x, y, z] = [src[i], src[i + 1], src[i + 2]];
+        const o = (at * 3 + v) * 7;
+        data[o] = (m.a * x + m.c * y + m.e) * z;
+        data[o + 1] = (m.b * x + m.d * y + m.f) * z;
+        data[o + 2] = z;
+        const a = c[3] / 255;
+        data[o + 3] = (c[0] / 255) * a;
+        data[o + 4] = (c[1] / 255) * a;
+        data[o + 5] = (c[2] / 255) * a;
+        data[o + 6] = a;
+      }
+    };
+    for (let k = 0; k < nTri; k++) put(sm.tris, k, k, sm.colors.subarray(k * 4, k * 4 + 4));
+    if (sm.ink) {
+      const ink = [sm.inkColor.r, sm.inkColor.g, sm.inkColor.b, sm.inkColor.a];
+      for (let k = 0; k < nInk; k++) put(sm.ink, k, nTri + k, ink);
+    }
+    const where = sm.bounds ? rectIntersect(area, sm.bounds) : null;
+    if (!where) return true;
+    const corners = [
+      [where.x, where.y],
+      [where.x + where.w, where.y],
+      [where.x, where.y + where.h],
+      [where.x + where.w, where.y + where.h],
+    ].map(([x, y]) => ({ x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f }));
+    const x0 = Math.max(0, Math.floor(Math.min(...corners.map((p) => p.x))));
+    const y0 = Math.max(0, Math.floor(Math.min(...corners.map((p) => p.y))));
+    const x1 = Math.min(target.canvas.width, Math.ceil(Math.max(...corners.map((p) => p.x))));
+    const y1 = Math.min(target.canvas.height, Math.ceil(Math.max(...corners.map((p) => p.y))));
+    if (x1 <= x0 || y1 <= y0) return true;
+    const cw = Math.min(CHUNK, x1 - x0);
+    const ch = Math.min(CHUNK, y1 - y0);
+    if (this.canvas.width < cw || this.canvas.height < ch) {
+      this.canvas.width = Math.max(this.canvas.width, cw);
+      this.canvas.height = Math.max(this.canvas.height, ch);
+    }
+    const H = this.canvas.height;
+    const p = this.mesh;
+    // A little room either side, so the nearest and furthest corners aren't cut by the depth range.
+    const span = Math.max(1e-6, sm.far - sm.near);
+    gl.useProgram(p.prog);
+    gl.uniform2f(p.loc.uDepth, sm.near - span * 0.01 - 1e-3, sm.far + span * 0.01 + 1e-3);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 12);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    for (let cy = y0; cy < y1; cy += CHUNK) {
+      for (let cx = x0; cx < x1; cx += CHUNK) {
+        const w = Math.min(CHUNK, x1 - cx);
+        const hh = Math.min(CHUNK, y1 - cy);
+        gl.viewport(0, H - hh, w, hh);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, H - hh, w, hh);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clearDepth(1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.uniform4f(p.loc.uView, cx, cy, w, hh);
+        gl.drawArrays(gl.TRIANGLES, 0, (nTri + nInk) * 3);
+        gl.disable(gl.SCISSOR_TEST);
+        target.save();
+        target.setTransform(1, 0, 0, 1, 0, 0);
+        target.drawImage(this.canvas, 0, 0, w, hh, cx, cy, w, hh);
+        target.restore();
+      }
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.disableVertexAttribArray(1);
     return true;
   }
 

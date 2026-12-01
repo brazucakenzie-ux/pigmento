@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { toHex6, type RGBA } from '@engine/core/color';
+import type { RGBA } from '@engine/core/color';
 import { filterRegistry } from '@engine/filters/FilterRegistry';
 import { FilterCancelled } from '@engine/filters/FilterPool';
 import type { FilterSession } from '@engine/filters/FilterSession';
@@ -9,7 +9,7 @@ import { smoothCurveAt } from '@engine/filters/adjustments';
 import { t } from '../../i18n';
 import { Dialog } from '../components/Dialog';
 import { Checkbox, Segmented, Slider } from '../components/Controls';
-import { ColorPicker } from '../components/ColorPicker';
+import { ColorSwatchField } from '../components/ColorPicker';
 import { CurveEditor } from '../components/CurveEditor';
 import { engine } from '../state/engine';
 import { closeDialog, showToast } from '../state/store';
@@ -41,23 +41,6 @@ function Histogram({ session }: { session: FilterSession }) {
     }
   }, [counts]);
   return <canvas ref={ref} className="filter-histogram" width={256} height={60} role="img" aria-label={t('filterDialog.histogram')} />;
-}
-
-function ColorParam({ value, onChange, label }: { value: RGBA; onChange: (c: RGBA) => void; label: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <div className="row">
-        <button type="button" className="filter-swatch" aria-label={`${label}: ${toHex6(value)}`} aria-expanded={open} data-tip={t('filterDialog.pickColor')} onClick={() => setOpen((o) => !o)}>
-          <span style={{ background: toHex6(value) }} />
-        </button>
-        <button type="button" className="btn small" onClick={() => onChange({ ...engine.primary, a: 255 })}>
-          {t('filterDialog.usePrimary')}
-        </button>
-      </div>
-      {open ? <ColorPicker value={value} onChange={(c) => onChange({ ...c, a: 255 })} /> : null}
-    </>
-  );
 }
 
 /**
@@ -174,7 +157,7 @@ export function FilterDialog({ id }: { id: string }) {
       control = (
         <div className="field">
           <span className="label">{label}</span>
-          <ColorParam value={(params[p.key] as RGBA) ?? p.default} onChange={(c) => set(p.key, c)} label={label} />
+          <ColorSwatchField value={(params[p.key] as RGBA) ?? p.default} onChange={(c) => set(p.key, c)} label={label} primary={engine.primary} />
         </div>
       );
     } else {
