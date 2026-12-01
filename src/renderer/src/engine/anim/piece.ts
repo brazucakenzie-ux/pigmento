@@ -1,4 +1,5 @@
 import type { Point, Rect } from '../core/geometry';
+import type { Model } from '../model/model';
 import { Surface } from '../raster/Surface';
 import { cloneTrail, type Trail } from './trail';
 import { cloneSpin, type Spin } from './spin';
@@ -72,6 +73,11 @@ export interface Piece {
   drawings: Cel[] | null;
   /** Its drawings repeat for the whole timeline (null: they don't; only with drawings). */
   drawingLoop: CelLoop | null;
+  /**
+   * A 3D model (null: a sheet, its pixels in src). A model piece is drawn from its model's parts,
+   * its origin at the pivot; src is a blank the size of its front view, which places it like a sheet.
+   */
+  model: Model | null;
 }
 
 export type PieceLoop = 'off' | 'loop' | 'pingpong';
@@ -178,6 +184,7 @@ export function makePiece(id: string, name: string, layerId: string, src: ImageB
     spin: null,
     drawings: null,
     drawingLoop: null,
+    model: null,
   };
 }
 
@@ -203,6 +210,7 @@ export function makeGroup(id: string, name: string, layerId: string, home: Rect,
     spin: null,
     drawings: null,
     drawingLoop: null,
+    model: null,
   };
 }
 

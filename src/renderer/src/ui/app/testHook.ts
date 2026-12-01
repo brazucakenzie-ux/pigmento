@@ -1,3 +1,4 @@
+import { modelFromShape, type ModelShapeId } from '@engine/model/library';
 import { brushRegistry } from '@engine/brush/BrushRegistry';
 import { brushPreview } from '@engine/brush/preview';
 import { Selection } from '@engine/doc/Selection';
@@ -361,6 +362,8 @@ export function installTestHook(): void {
       engine.setSelection(Selection.fromRect({ x, y, w, h }, engine.doc.width, engine.doc.height)),
     /** Pieces, keyframes and the timeline. */
     anim: () => engine.anim.info(),
+    /** Add a model of one library shape (as the Model dialog does): its piece id. */
+    addModel: (shape: string, params: Record<string, number> = {}) => engine.addModel(modelFromShape(shape as ModelShapeId, params, { r: 200, g: 60, b: 60, a: 255 }, shape)),
     animateSelection: (keepOriginal = false) => engine.animateSelection(keepOriginal),
     setFrame: (frame: number) => engine.anim.setFrame(frame),
     setPieceKey: (id: string, frame: number, change: Partial<Record<'x' | 'y' | 'sx' | 'sy' | 'angle' | 'skew' | 'opacity' | 'scrollX' | 'scrollY' | 'depth' | 'tilt' | 'turn', number>>) =>

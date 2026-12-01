@@ -10,6 +10,7 @@ import { CanvasSizeDialog, NewImageDialog, PropertiesDialog, ResizeDialog, Rotat
 import { ExportDialog } from '../dialogs/ExportDialog';
 import { AnimExportDialog } from '../dialogs/AnimExportDialog';
 import { BoxDialog } from '../dialogs/BoxDialog';
+import { ModelDialog } from '../dialogs/ModelDialog';
 import { DrawOnDialog } from '../dialogs/DrawOnDialog';
 import { GradientDialog } from '../dialogs/GradientDialog';
 import { FilterDialog } from '../dialogs/FilterDialog';
@@ -120,6 +121,8 @@ function DialogHost() {
       return <RotateDialog />;
     case 'box':
       return <BoxDialog />;
+    case 'model':
+      return <ModelDialog />;
     case 'drawOn':
       return <DrawOnDialog mode={d.mode} />;
     case 'properties':

@@ -1,3 +1,4 @@
+import { MAX_MODEL_TRIANGLES, MAX_PICTURE_TRIANGLES, modelBounds, modelTriangles, type Model } from '../model/model';
 import type { Point, Rect } from '../core/geometry';
 import type { PaintDocument, RasterLayer } from '../doc/Document';
 import { Surface } from '../raster/Surface';
@@ -75,6 +76,8 @@ export interface PieceInfo {
   drawings: number[] | null;
   /** How its drawings loop (null: they don't). */
   drawingLoop: CelLoop | null;
+  /** A 3D model, not a sheet. */
+  model: boolean;
 }
 
 export interface AnimationInfo {
@@ -280,7 +283,7 @@ export class AnimationCommand implements Command {
 export class AnimationController {
   selectedId: string | null = null;
   /** Default names for new pieces and groups, supplied by the UI (the engine never stores English text). */
-  namer: (n: number, kind: PieceKind) => string = () => '';
+  namer: (n: number, kind: PieceKind | 'model') => string = () => '';
   /** Names for a new box's faces, supplied by the UI. */
   faceNamer: (face: BoxFace) => string = () => '';
   private drag: AnimSnapshot | null = null;
@@ -338,6 +341,10 @@ export class AnimationController {
 
   /** True if `p` can be painted on (its layer is showing and unlocked); says why not otherwise. */
   canPaint(p: Piece): boolean {
+    if (p.model) {
+      this.host.notify('info', 'notice.modelNoPaint');
+      return false;
+    }
     const layer = this.doc.layerById(p.layerId);
     if (!layer || layer.locked) {
       this.host.notify('info', 'notice.layerLocked');
@@ -374,6 +381,7 @@ export class AnimationController {
         spinKeys: p.spin?.keys.map((k) => ({ frame: k.frame, easing: k.easing })) ?? [],
         drawings: p.drawings && p.drawings.map((c) => c.start),
         drawingLoop: p.drawingLoop && { ...p.drawingLoop },
+        model: p.model !== null,
       })),
       paintOnPiece: this.paintOn,
       camera: { ...this.doc.camera },
@@ -901,6 +909,10 @@ export class AnimationController {
     const p = this.piece(id);
     if (!p) return undefined;
     if (p.kind === 'group') return null;
+    if (p.model) {
+      this.host.notify('info', 'notice.modelNoDrawings');
+      return null;
+    }
     if (this.doc.layerById(p.layerId)?.locked) {
       this.host.notify('info', 'notice.layerLocked');
       return null;
@@ -1220,6 +1232,44 @@ export class AnimationController {
       const first = atBottom ? this.doc.pieces.findIndex((p) => p.layerId === layerId) : -1;
       if (first >= 0) this.doc.pieces.splice(first, 0, piece);
       else this.doc.pieces.push(piece);
+      return true;
+    });
+    this.selectedId = piece.id;
+    this.host.animationChanged(null);
+    return this.piece(piece.id);
+  }
+
+  /**
+   * Add a 3D model as a piece on `layerId`, its origin (the piece's pivot) at `at`, turned a
+   * little so it shows in 3D: one undo step. Null (and says why) when it's too big or there's
+   * no room for another piece.
+   */
+  addModel(model: Model, layerId: string, at: Point, label: I18nKey = 'history.addModel'): Piece | null {
+    const tris = modelTriangles(model);
+    if (tris > MAX_MODEL_TRIANGLES) {
+      this.host.notify('error', 'notice.modelTriangles', { n: tris, max: MAX_MODEL_TRIANGLES });
+      return null;
+    }
+    const total = tris + this.doc.pieces.reduce((t, p) => t + (p.model ? modelTriangles(p.model) : 0), 0);
+    if (total > MAX_PICTURE_TRIANGLES) {
+      this.host.notify('error', 'notice.pictureTriangles', { n: total, max: MAX_PICTURE_TRIANGLES });
+      return null;
+    }
+    const b = modelBounds(model) ?? { min: [0, 0, 0], max: [1, 1, 1] };
+    // Its front view's box: the sheet that places it, the model's origin at its pivot.
+    const w = Math.max(1, Math.ceil(b.max[0] - b.min[0]));
+    const h = Math.max(1, Math.ceil(b.max[1] - b.min[1]));
+    if (!this.canAdd() || !this.fits(w, h)) return null;
+    const pivot = { x: -b.min[0], y: -b.min[1] };
+    const home = { x: Math.round(at.x - pivot.x), y: Math.round(at.y - pivot.y), w, h };
+    const n = this.doc.pieces.filter((p) => p.model).length + 1;
+    const piece = makePiece(newPieceId(), this.namer(n, 'model'), layerId, new Surface(w, h), home, this.frame);
+    piece.model = model;
+    piece.pivot = pivot;
+    // Tilted and turned a little, so its top and a side show beside its front (as a new box).
+    piece.keyframes = [{ ...piece.keyframes[0], x: home.x + pivot.x, y: home.y + pivot.y, tilt: (-20 * Math.PI) / 180, turn: (-30 * Math.PI) / 180 }];
+    this.change(label, () => {
+      this.doc.pieces.push(piece);
       return true;
     });
     this.selectedId = piece.id;

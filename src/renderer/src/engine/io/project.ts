@@ -959,6 +959,7 @@ async function readAnimation(doc: PaintDocument, a: NonNullable<DocumentJson['an
       spin: p.spin && cleanSpin({ keys: p.spin.keys.map((k) => ({ ...k, frame: clampFrame(k.frame, a.length) })) }),
       drawings,
       drawingLoop,
+      model: null,
     });
   }
   doc.pieces = checkLinks(pieces);

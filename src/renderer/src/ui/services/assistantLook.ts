@@ -81,7 +81,7 @@ function pictureInfo(): AssistantResult {
         return {
           id: p.id,
           name: p.name,
-          kind: p.kind,
+          kind: p.model ? 'model' : p.kind,
           layer: p.layerId,
           keyframes: frames(p.keys.map((k) => k.frame)),
           drawings: frames(p.drawings),

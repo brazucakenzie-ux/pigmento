@@ -678,7 +678,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - cylinder and cone (3–32 sides)
   - low-poly sphere (rings and segments)
   - torus and plane
-- [ ] 9.3 A model as a piece: Add model (from the library) on a pixels layer makes a piece of a new kind, model (+ unit tests, e2e):
+- [x] 9.3 A model as a piece: Add model (from the library) on a pixels layer makes a piece of a new kind, model (+ unit tests, e2e):
   - placed by the camera
   - with keyframes for everything sheets have (including tilt, turn, depth and spin)
   - following paths, with trails

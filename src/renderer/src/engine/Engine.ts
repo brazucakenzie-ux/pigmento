@@ -1,3 +1,4 @@
+import type { Model } from './model/model';
 import { BLACK, WHITE, colorEquals, toCss, type RGBA } from './core/color';
 import { Emitter } from './core/emitter';
 import { rectCorners, rectEquals, rectIntersect, rectUnion, type Point, type Rect } from './core/geometry';
@@ -1606,6 +1607,20 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
    * and free to hang off it, on the active pixel layer, or on a new pixel layer when the active
    * layer is a shape layer or a group. One undo step.
    */
+  /** Add a 3D model as a piece in the middle of the picture, on the active pixels layer (or a new one): one undo step. Its id, or null. */
+  addModel(model: Model): string | null {
+    this.commitLive(true);
+    const active = this.doc.activeLayer;
+    if (active.kind === 'raster' && active.locked) {
+      this.notify('error', 'notice.animateLocked');
+      return null;
+    }
+    return this.history.group('history.addModel', () => {
+      const layerId = active.kind === 'raster' ? active.id : this.layers.add();
+      return this.anim.addModel(model, layerId, { x: this.doc.width / 2, y: this.doc.height / 2 })?.id ?? null;
+    });
+  }
+
   addPieceImage(img: ImageBuf, label: 'history.placeImage' | 'history.pasteAsPiece'): boolean {
     this.commitLive(true);
     const active = this.doc.activeLayer;

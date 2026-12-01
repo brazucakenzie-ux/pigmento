@@ -257,6 +257,7 @@ const base: Action[] = [
     run: () => openDialog({ kind: 'box' }),
     enabled: rasterActive,
   },
+  { id: 'addModel', labelKey: 'action.addModel', icon: 'cone', group: 'animation', run: () => openDialog({ kind: 'model' }), enabled: rasterActive },
   {
     id: 'motionToShape',
     labelKey: 'action.motionToShape',

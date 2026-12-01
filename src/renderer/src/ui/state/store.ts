@@ -26,6 +26,7 @@ export type DialogState =
   | { kind: 'canvasSize' }
   | { kind: 'rotate' }
   | { kind: 'box' }
+  | { kind: 'model' }
   | { kind: 'drawOn'; mode: 'drawOn' | 'eraseBehind' }
   | { kind: 'properties' }
   | { kind: 'editColors'; target: 'primary' | 'secondary' }

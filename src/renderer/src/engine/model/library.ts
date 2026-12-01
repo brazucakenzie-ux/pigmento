@@ -1,6 +1,8 @@
 import type { I18nKey } from '../../i18n';
 import type { Vec3 } from '../anim/space';
+import type { RGBA } from '../core/color';
 import { face, faceCentre, faceNormal, flipFace, type Face, type Mesh } from './mesh';
+import { DEFAULT_LOOK, newPartId, type Model } from './model';
 
 /**
  * The 3D shape library: the parts a model starts from. Each is centred on its own origin (its
@@ -212,6 +214,12 @@ export function shapeParams(def: ModelShapeDef, given: Readonly<Record<string, n
     out[p.key] = p.unit === '' ? Math.round(clamped) : clamped;
   }
   return out;
+}
+
+/** A model of one part: a library shape with its settings, in a colour. */
+export function modelFromShape(id: ModelShapeId, given: Readonly<Record<string, number>>, color: RGBA, name: string): Model {
+  const place = { position: [0, 0, 0] as Vec3, rotation: [0, 0, 0] as Vec3, scale: [1, 1, 1] as Vec3 };
+  return { parts: [{ id: newPartId(), name, mesh: buildShape(id, given), color: { ...color }, place, parent: null }], look: { ...DEFAULT_LOOK } };
 }
 
 /** A shape from the library, built with its settings (kept in range). */
