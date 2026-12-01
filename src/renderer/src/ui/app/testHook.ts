@@ -422,6 +422,8 @@ export function installTestHook(): void {
       const d = c.getContext('2d')!.getImageData(x, y, 1, 1).data;
       return { r: d[0], g: d[1], b: d[2], a: d[3] };
     },
+    /** An animation-export frame (drawn on the GPU like the screen), on the paper, for looking at in the page. */
+    exportFrameCanvas: (frame: number) => engine.animationFrameCanvas(frame, { scale: 1, transparent: false }),
     /** Where a point of a piece (its own pixels) shows in the document at the frame shown. */
     cubeSheet,
     trimSheet,

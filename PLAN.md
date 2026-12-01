@@ -688,7 +688,12 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - sorted with sheets by depth
   - the CPU renderer, for saving flat images and for the tests
 - [x] 9.5 Saved in `.pigm` version 6 when there are models (+ unit tests)
-- [ ] 9.6 E2e: a low-poly cone and a box, made models, turn and move along a path with a trail, and are exported as a GIF checked frame by frame; saved and opened again; `npm run check` green; report
+- [x] 9.6 E2e: a low-poly cone and a box, made models, turn and move along a path with a trail, and are exported as a GIF checked frame by frame; saved and opened again; `npm run check` green; report
+- Stop 9A notes: lint, type-check, 737 unit tests and 187 e2e tests pass (21 opt-in skipped). In the first full run, 1.4.2's on-demand assistant test failed once (its first tool call came back as an error). It passed on its own, in three repeats of both assistant test files, and in a second full run. Its check now prints the error if it fails again.
+  - 9.0: 1.4.2's standby bridge still let the Pigmento it started hold the client's pipes, so a client couldn't finish disconnecting until Pigmento closed. Pigmento is now started through PowerShell's `Start-Process`, which hands it none of the bridge's handles.
+  - A model is a piece with a `model`. Its sheet is a clear one the size of its front view, and the model's origin is fixed on that sheet, so its pivot can be moved like a sheet's. The GPU draws its triangles with a depth buffer; the CPU rasterizes the same triangles for flat saves, the colour picker and the tests. Where both draw, under 3 % of sampled points differ (the GPU smooths edges). Models sort with sheets by their middle, and are picked by their triangles.
+  - Until the editor arrives in 9B, **Edit model…** in the options bar reopens the Model dialog on a model. It changes its shape, sizes, colour and ink in one undo step, keeping its place and moves. The dialog's preview turns the model (still with reduced motion). New models start a light clay colour, because shading can't show on the default black.
+  - The story test makes the cone red: in a few GIF frames the palette made light grey smoke slightly blue, so it read as the clay-coloured cone.
 
 **Stop 9B — The model editor: parts and profiles**
 - [ ] 9.7 The editor: Edit model opens it over the canvas, with a view to turn, pan and zoom; Front, Side, Top and Perspective; a ground grid and axes; Done and Esc; undo for every change (+ e2e)
