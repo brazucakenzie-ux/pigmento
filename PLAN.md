@@ -670,7 +670,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - Shadows cast onto other pieces, and reflections.
 
 **Stop 9A — Models in pictures**
-- [ ] 9.0 First, check whether 1.4.2's standby bridge still lets a Pigmento started by `--mcp` hold the client's pipes (a client should finish disconnecting while Pigmento stays open). Fix it if it does, with a test that connects while Pigmento isn't running (+ e2e)
+- [x] 9.0 First, check whether 1.4.2's standby bridge still lets a Pigmento started by `--mcp` hold the client's pipes (a client should finish disconnecting while Pigmento stays open). Fix it if it does, with a test that connects while Pigmento isn't running (+ e2e)
 - [ ] 9.1 Meshes and models: points and polygon faces (with a UV per corner), and parts, each with its own pivot, placement and colour. A framework-free module, ready for the editing operations to come (+ unit tests)
 - [ ] 9.2 The 3D shape library, each shape with its sizes (+ unit tests):
   - box and wedge

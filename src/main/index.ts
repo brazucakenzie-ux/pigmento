@@ -12,6 +12,7 @@ import { IPC } from '@shared/ipc';
 import { broadcastTheme, createWindow, openFileInApp } from './windows';
 import { installErrorHandlers } from './errors';
 import { spawn } from 'node:child_process';
+import { startDetached } from './powershell';
 import { MCP_SWITCH, mcpPipeName, runBridge, stdinStream } from './mcp/bridge';
 
 const userDataOverride = process.env.PIGMENTO_USER_DATA;
@@ -24,7 +25,9 @@ if (process.platform === 'win32') app.setAppUserModelId('app.pigmento.desktop');
 // window and without the one-app lock, until the client ends the conversation.
 const bridging = process.argv.includes(MCP_SWITCH);
 if (bridging) {
-  const start = () => spawn(process.execPath, app.isPackaged ? [] : [app.getAppPath()], { detached: true, stdio: 'ignore', env: process.env }).unref();
+  const args = app.isPackaged ? [] : [app.getAppPath()];
+  // Through the shell, so Pigmento doesn't inherit (and hold open) the client's pipes; spawned directly if that fails.
+  const start = () => void startDetached(process.execPath, args).catch(() => spawn(process.execPath, args, { detached: true, stdio: 'ignore', env: process.env }).unref());
   const io = { input: stdinStream(), output: process.stdout, error: (m: string) => void process.stderr.write(`${m}\n`) };
   void readSettingsFresh()
     .then((s) =>
