@@ -615,3 +615,125 @@ Decisions (agreed with the user on 2026-11-22, Stop 8A's the same day; the rest 
   - Performance, through a real client on a 1080p picture with five layers: picture info takes a median 1 ms and a full-size PNG 23 ms (budgets 100 and 300 ms), with the window drawing every 13 ms meanwhile. A 60-point stroke at the watch pace takes 1.54 s (39 ms instantly), and frames stay 13-14 ms apart while it plays.
   - `npm run dist` built `Pigmento-Setup-1.4.0.exe`, the portable exe and the checksums, unsigned. The packaged `dist/win-unpacked/Pigmento.exe --mcp` was smoke-tested with an SDK client on a temporary profile, without installing (this PC has 1.3.1 installed). It started Pigmento and connected in 549 ms and reported Pigmento 1.4.0, with 40 tools and 3 resources. It painted a picture (a stroke at the watch pace took 507 ms), saw it as a PNG, exported a GIF and an MP4 of a moving piece, and saved and reopened the project with its piece. Only the test's own Pigmento was stopped afterwards.
   - Released: tagged `v1.4.0` on 6afe804 as asked. The release build on GitHub (run 45013136039) passed and built the installers unsigned; their SHA-256 sums match the checksum file. The release (the three files and the 1.4.0 notes) was published on 2026-11-22, and the files downloaded from it match the checksums. This PC still has 1.3.1 installed.
+
+### Side step: releases 1.4.1 and 1.4.2 (made with Antigravity, recorded after)
+- 1.4.1 (2026-11-23): the Text tool sizes in px (the default) or pt, with a toggle that converts by the picture's DPI. `get_picture_info` reports the DPI. A new tool, `set_picture_properties`, sets the DPI and paper as one undo step, so assistants have 41 tools. `add_text` takes a unit.
+- 1.4.2 (2026-11-26): Settings → AI assistants → **Only open Pigmento when an assistant uses it** (on by default). `Pigmento.exe --mcp` answers discovery in standby without opening a window, and opens Pigmento on the first tool call or resource read. Closing Pigmento puts it back in standby.
+- Notes: made outside these sessions (commits 54ba593 and ec72faf), and recorded here from them and the CHANGELOG. Not checked yet: whether 1.4.2's standby bridge also ends the problem found after 1.4.0. A Pigmento started by `--mcp` held the client's pipes, so the client couldn't finish disconnecting until Pigmento closed. Check this at the start of Stop 9A.
+
+### Milestone 9 — 3D models, version 1.5.0 (requested after 1.4.2)
+Make low-poly 3D models in Pigmento (a plane, a spaceship, a robot) and animate them in your pictures.
+- **Building:** build from parts: a library of 3D shapes, outlines pulled out into solids, and half-outlines spun round. Then shape them point by point, edge by edge and face by face.
+- **Looking:** colour them, or paint on them with Pigmento's brushes.
+- **Other apps:** bring models in from other 3D apps, and take them out, as glTF or OBJ.
+- **Animation:** a model is a new kind of piece, so everything pieces do works on it: keyframes, paths, trails, spin, the camera and the light. Its parts can move on their own, like a spinning propeller or folding landing gear.
+
+The milestone is split into six stops. Each ends with a working app, `npm run check` green and a report, then waits for "continue". Each item is ticked in the same commit as its work.
+
+Words used in the UI:
+- **Model:** a 3D object in a picture, made of parts. It's a piece: it has a row in the timeline and animates like one.
+- **Part:** one bit of a model (a wing, a propeller), with its own colour or paint, and moves of its own if you like.
+- **Model editor:** the 3D workspace where a model is built: the model in a view you can turn round, the list of its parts, and the tools.
+- **Points, edges and faces:** what polygon editing selects. A face is a flat polygon: a triangle, a four-sided face, or one with more sides.
+- **Extrude:** pull an outline out into a solid (a wing from its outline), or pull faces out of a model. **Spin:** turn a half-outline round an axis to make a round part (a nose cone, a rocket body).
+- **Mirror:** model one half of a part, and the other half follows.
+- **Paint (on a model):** paint on its faces with any brush. The paint lives in the part's texture.
+
+Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at their stop):
+- **Building** (agreed: "Full polygon editing too"): parts and profiles, and polygon editing.
+  - Parts come from a 3D shape library (box, wedge, pyramid, prism, cylinder, cone, sphere, torus and more), or from outlines extruded and half-outlines spun. The outlines are shapes and pen paths on shape layers, or are drawn in the editor.
+  - Polygon editing works on points, edges and faces.
+- **Models are pieces** (agreed: "As animated pieces"):
+  - A model is a new kind of piece, placed in 3D by the same camera as sheets, with keyframes, paths, trails and spin.
+  - A model's parts can have keyframes and spin of their own, about their own pivots.
+  - Still pictures show the frame shown.
+- **Look** (agreed: "Plus painted faces"):
+  - Flat colours per part or per face, shaded face by face by Pigmento's light (the low-poly look), with optional ink outlines.
+  - Painting on the faces with Pigmento's brushes, into each part's texture.
+- **Other apps** (agreed: "Import and export"): glTF 2.0 (`.glb`, `.gltf`) and OBJ (with `.mtl`), in and out, with parts, colours and textures.
+- **Drawing models** (proposed for 9A):
+  - On the GPU (WebGL 2, as sheets are) with a depth buffer, so parts that cut through each other show right. A model sorts with other pieces by its depth, as a whole.
+  - A CPU renderer gives the same pixels, within a small tolerance, for saving flat images and for the tests.
+- **Limits** (proposed for 9A): up to 50,000 triangles a model and 200,000 in a picture; textures up to 4096 px.
+- **Saving** (proposed for 9A): `.pigm` version 6 when a picture has models, with each model's mesh as JSON and its textures as PNG. Pictures without models save as before.
+- **The editor** (proposed for 9B):
+  - Edit model (or double-clicking a model) opens the editor over the canvas for that model.
+  - You turn the view with the right mouse button, pan with the middle button and zoom with the wheel. There are Front, Side, Top and Perspective views, a ground grid and axes.
+  - Beside the view are the parts list and an options bar for the tool. Done or Esc goes back to the picture.
+  - Every change is one undo step.
+- **Code** (proposed for 9A): the engine's `model/` holds meshes, the shape library, editing operations, unwrapping, and glTF and OBJ. `render/ModelRenderer` draws on the GPU. The editor is a mode of the canvas in the engine, with its chrome in `ui/`.
+- **AI assistants** (proposed for 9E): tools to make and edit models, kept few. Since 1.4.1, assistants have 41 tools, already one over Cursor's long-documented 40.
+- **Left out of 1.5.0** (proposed):
+  - Bones and skinning (characters that bend), smooth (subdivision) surfaces and sculpting, and cutting one part with another (booleans).
+  - Physics.
+  - Exporting animation to glTF.
+  - Shadows cast onto other pieces, and reflections.
+
+**Stop 9A — Models in pictures**
+- [ ] 9.0 First, check whether 1.4.2's standby bridge still lets a Pigmento started by `--mcp` hold the client's pipes (a client should finish disconnecting while Pigmento stays open). Fix it if it does, with a test that connects while Pigmento isn't running (+ e2e)
+- [ ] 9.1 Meshes and models: points and polygon faces (with a UV per corner), and parts, each with its own pivot, placement and colour. A framework-free module, ready for the editing operations to come (+ unit tests)
+- [ ] 9.2 The 3D shape library, each shape with its sizes (+ unit tests):
+  - box and wedge
+  - pyramid and prism (3–12 sides)
+  - cylinder and cone (3–32 sides)
+  - low-poly sphere (rings and segments)
+  - torus and plane
+- [ ] 9.3 A model as a piece: Add model (from the library) on a pixels layer makes a piece of a new kind, model (+ unit tests, e2e):
+  - placed by the camera
+  - with keyframes for everything sheets have (including tilt, turn, depth and spin)
+  - following paths, with trails
+  - a row in the timeline like any piece
+- [ ] 9.4 Drawing models (+ unit tests, e2e comparing GPU and CPU):
+  - WebGL 2 with a depth buffer, flat shading by the light (and its shade setting), and ink outlines
+  - sorted with sheets by depth
+  - the CPU renderer, for saving flat images and for the tests
+- [ ] 9.5 Saved in `.pigm` version 6 when there are models (+ unit tests)
+- [ ] 9.6 E2e: a low-poly cone and a box, made models, turn and move along a path with a trail, and are exported as a GIF checked frame by frame; saved and opened again; `npm run check` green; report
+
+**Stop 9B — The model editor: parts and profiles**
+- [ ] 9.7 The editor: Edit model opens it over the canvas, with a view to turn, pan and zoom; Front, Side, Top and Perspective; a ground grid and axes; Done and Esc; undo for every change (+ e2e)
+- [ ] 9.8 Parts: add from the library; select, move, turn and scale with a gizmo or by numbers, snapping to the grid and to other parts; duplicate, delete and name them; the parts list (+ unit tests, e2e)
+- [ ] 9.9 Profiles: extrude an outline (thickness and bevel) or spin a half-outline (sides and angle), from a shape or pen path on a shape layer, or drawn in the editor (+ unit tests, e2e)
+- [ ] 9.10 Mirror, live as you edit, across the model's middle; colours per part; ink outlines on or off (+ e2e)
+- [ ] 9.11 Moving parts: a part's pivot, and keyframes and spin for a part (a propeller), shown in the timeline under its model (+ unit tests, e2e)
+- [ ] 9.12 E2e: a low-poly plane built from parts (the body spun, the wings and tail extruded and mirrored) with a spinning propeller, flown along a path and exported as a GIF; `npm run check` green; report
+
+**Stop 9C — Polygon editing**
+- [ ] 9.13 Selecting points, edges and faces: click, Shift to add, box select, loops, select all, and X-ray to select through the model (+ unit tests, e2e)
+- [ ] 9.14 Moving, turning and scaling them, along an axis or freely, by gizmo, keys or numbers, with snapping (+ e2e)
+- [ ] 9.15 Operations, with mirror keeping both halves (+ unit tests, e2e):
+  - extrude, inset and bevel
+  - loop cut and knife
+  - merge and split
+  - fill a hole and delete
+  - flip faces and triangulate
+- [ ] 9.16 Faces' colours: a colour per face, and selecting by colour (+ e2e)
+- [ ] 9.17 E2e: a spaceship hull modelled from a box by extruding and bevelling faces, mirrored, coloured, animated and exported; `npm run check` green; report
+
+**Stop 9D — Painting models**
+- [ ] 9.18 Unwrapping: each part's faces laid out on its texture automatically (split by angle, then packed). Unwrapped again after editing, keeping the paint on faces that stayed (+ unit tests)
+- [ ] 9.19 Painting on the model, into the part's own texture (+ e2e):
+  - every brush, the eraser and fill
+  - painted where you see the faces in the editor
+  - kept to the selected faces when some are selected
+- [ ] 9.20 The texture as a picture: open a part's texture to paint it flat while the model updates live; colours and paint together (+ e2e)
+- [ ] 9.21 E2e: a stripe and a number painted on the plane's body, seen from both sides in an export; `npm run check` green; report
+
+**Stop 9E — Other apps and AI assistants**
+- [ ] 9.22 Import glTF (`.glb`, `.gltf`) and OBJ (with `.mtl`): parts from its objects, with their colours and textures. Models over the limits are refused, saying why (+ unit tests with fixtures, e2e)
+- [ ] 9.23 Export a model as glTF (`.glb`) or OBJ, with its parts, colours and textures; an exported model imports back unchanged (+ unit tests, e2e)
+- [ ] 9.24 AI assistants: making and editing models, seeing them from any side, and the tool reference updated (+ e2e):
+  - parts from the library and from profiles
+  - placing, colours and polygon operations
+  - painting
+  - import and export
+- [ ] 9.25 E2e: a model made in Blender imports with its parts and colours; a Pigmento plane exports and passes the Khronos glTF validator; an MCP client builds a simple spaceship; `npm run check` green; report
+
+**Stop 9F — Polish and release**
+- [ ] 9.26 Accessibility: axe audit of the editor, its panels and dialogs in light, dark and high contrast, and every editor action by keyboard, including selecting and moving by numbers and arrow keys (+ e2e)
+- [ ] 9.27 Performance (+ perf e2e):
+  - the editor at 60 fps with a 20,000-triangle model
+  - 10 models at 1080p scrubbing in under 16 ms a frame
+  - a 240-frame 1080p MP4 with models in under 30 s
+- [ ] 9.28 User guide (models, the editor, painting, import and export), README feature and screenshot, CHANGELOG 1.5.0, version 1.5.0, and third-party notices for anything bundled
+- [ ] 9.29 `npm run check` green, installer rebuilt and smoke-tested; final report listing every 1.5.0 feature with its status; then, after asking, tag `v1.5.0` and publish the release
