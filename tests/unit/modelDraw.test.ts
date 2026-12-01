@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildShape, modelFromShape } from '@engine/model/library';
 import { DEFAULT_LOOK, HOME_PLACE, type Model, type Part } from '@engine/model/model';
-import { modelHit, modelPreview, rasterizeModel, screenModel } from '@engine/model/modelDraw';
+import { modelHit, modelOrigin, modelPreview, rasterizeModel, screenModel } from '@engine/model/modelDraw';
 import type { Frame } from '@engine/anim/frames';
 import type { Space } from '@engine/anim/space';
 
@@ -15,7 +15,8 @@ const AREA = { x: 0, y: 0, w: 800, h: 600 };
 
 /** A box 100 × 60 × 40 with its middle on the camera's axis, straight on. */
 function boxPiece(model: Model = modelFromShape('box', { width: 100, height: 60, depth: 40 }, RED, 'Box'), shade = 0) {
-  const p = { model, pivot: { x: 50, y: 30 }, shade };
+  // Its origin (the box's middle) is 50, 30 into its sheet.
+  const p = { model, shade };
   const frame: Frame = [1, 0, 0, 350, 0, 1, 0, 270, 0, 0, 1, 0];
   return { p, frame };
 }
@@ -78,7 +79,8 @@ describe('a model on the canvas', () => {
       [back, front],
     ]) {
       const model: Model = { parts, look: DEFAULT_LOOK };
-      const img = rasterizeModel(screenModel({ model, pivot: { x: 0, y: 0 }, shade: 0 }, [1, 0, 0, 400, 0, 1, 0, 300, 0, 0, 1, 0], SPACE, LIGHT), AREA);
+      const o = modelOrigin(model);
+      const img = rasterizeModel(screenModel({ model, shade: 0 }, [1, 0, 0, 400 - o.x, 0, 1, 0, 300 - o.y, 0, 0, 1, 0], SPACE, LIGHT), AREA);
       expect(pixelOf(img, 400, 300)).toEqual([200, 60, 60, 255]);
       expect(pixelOf(img, 460, 300)).toEqual([40, 60, 220, 255]);
     }

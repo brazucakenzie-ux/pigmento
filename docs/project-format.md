@@ -327,6 +327,40 @@ Pigmento writes version 5 only when a piece is drawn frame by frame; otherwise i
 - **`drawings`** (left out: none): `[{ "start": 0, "file": "pieces/0001.png" }, { "start": 3, "file": "pieces/0001-2.png" }]`, 2 to 2,000 of them. Each drawing shows from its `start` frame (0 to 1,999) until the next one's, like a frame-by-frame layer's. Its `file` is a PNG the size of the piece's `image` (which is the first drawing): `pieces/<n>.png` or `pieces/<n>-<m>.png`. A drawing used more than once (a repeat) names the same file. When a file is opened, the drawings are sorted, one a start (the last given wins), and the first starts at frame 0; drawings that come down to one leave a piece with that one picture. A missing file or one of another size is refused, and all pieces together hold at most 20,000 drawings.
 - **`drawingLoop`** (left out: none): `{ "mode": "cycle", "end": 6 }`. The drawings repeat for the whole timeline: `"cycle"` from frame 0 to `end` and round again, or `"pingpong"` forward and back (A B C B A B C…). `end` (1 to 2,000) is the frame after the last drawing's last; one at or before the last drawing's start becomes the frame after it.
 
+## 3D models (version 6)
+
+Pigmento writes version 6 only when a piece is a 3D model; otherwise it writes the oldest version that holds the picture. Pigmento 1.4 refuses a version 6 file with its "made with a newer Pigmento" message rather than open it without the models. Version 6 adds, on a piece:
+
+- **`model`** (left out: none): the piece is a 3D model. Its `image` is a clear sheet the size of the model's front view (its width and height, rounded up), which places the model as a sheet would be placed: the model's origin is on the sheet where its box starts, (−left, −top) from the sheet's top left, so the piece's `pivot` can be anywhere on it. A model has no pixels and no drawings (any are ignored), and is never a group.
+
+```json
+"model": {
+  "parts": [
+    {
+      "id": "part-1-m3x9", "name": "Cone", "color": "#bcc4d6ff",
+      "place": { "position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
+      "parent": null,
+      "shape": { "id": "cone", "params": { "width": 200, "height": 240, "depth": 200, "sides": 7 } },
+      "points": [0, -120, 0, 100, 120, 0, …],
+      "faces": [[0, 1, 2], [3, 2, 1, 4], …]
+    }
+  ],
+  "look": { "outline": true, "outlineColor": "#181622ff", "outlineWidth": 3 }
+}
+```
+
+- **`parts`** (1 to 256): each a mesh with its own colour, placed in the model.
+  - **`points`**: x, y, z of each point in turn, in pixels (x right, y down, z away from the viewer).
+  - **`faces`** (at most 50,000): each a list of 3 to 1,024 point numbers (from 0), going round anticlockwise as seen from outside (with y down). A face is flat; it's drawn as triangles.
+  - **`faceColors`** (left out: none): one entry a face, `"#rrggbbaa"` or `null` for the part's `color`.
+  - **`faceUvs`** (left out: none): one entry a face, a `[u, v]` for each of its corners, or `null`.
+  - **`place`**: `position` in pixels; `rotation` in radians as tilt (round x), turn (round y) and spin (round z), applied spin first, then tilt, then turn; `scale` along x, y and z. A part turns and scales about its own origin.
+  - **`parent`**: the id of the part it sits on and moves with, or `null`. A part whose parent is missing sits on the model, and parents that go round in a loop are cut where the loop closes.
+  - **`shape`** (left out: none): the library shape (`box`, `wedge`, `pyramid`, `prism`, `cylinder`, `cone`, `sphere`, `torus` or `plane`) and settings that made its mesh, while it is still just that shape, so it can be made again with new settings. Settings out of range are brought into range; the mesh itself is always read from `points` and `faces`.
+- **`look`**: `outline` (ink round its edge and along creases sharper than 30° between its faces), its `outlineColor` and `outlineWidth` (0.5 to 50 pixels).
+
+A model is drawn opaque with a depth buffer, each face in its colour shaded by the picture's light as strongly as the piece's `shade`, both sides lit. Duplicate part ids get fresh ones (parents name the first). A file is refused when a face names a point its part doesn't have or uses one twice, when `points` aren't in threes, when `faceColors` or `faceUvs` don't have one entry a face, or a face's UVs one a corner, or when there are too many triangles: 50,000 a model and 200,000 in the picture together.
+
 ## Limits and safety
 - Width and height are at most 30,000 px each and 250 megapixels in total. Files may hold at most 2,000 layers, nested at most 64 deep, 200 saved selections and 256 pictures (each at most 4096 × 4096 px; bigger pictures are scaled down when chosen).
 - Each archive entry is capped at 1 GB uncompressed and the whole archive at 2 GB. PNG sizes must match the sizes recorded for them.

@@ -58,6 +58,9 @@ export interface Model {
 export const MAX_MODEL_TRIANGLES = 50_000;
 export const MAX_PICTURE_TRIANGLES = 200_000;
 
+/** The most parts a model may have. */
+export const MAX_PARTS = 256;
+
 export const DEFAULT_LOOK: ModelLook = { outline: false, outlineColor: { r: 24, g: 22, b: 34, a: 255 }, outlineWidth: 3 };
 
 export const HOME_PLACE: PartPlace = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
@@ -121,4 +124,10 @@ export function modelBounds(m: Model): { min: Vec3; max: Vec3 } | null {
     out = out ? { min: [0, 1, 2].map((k) => Math.min(out!.min[k], b.min[k])) as Vec3, max: [0, 1, 2].map((k) => Math.max(out!.max[k], b.max[k])) as Vec3 } : b;
   }
   return out;
+}
+
+/** A model's front view's box: the sheet that places it as a piece, the model's origin at its pivot. */
+export function modelSheet(model: Model): { w: number; h: number; pivot: { x: number; y: number } } {
+  const b = modelBounds(model) ?? { min: [0, 0, 0], max: [1, 1, 1] };
+  return { w: Math.max(1, Math.ceil(b.max[0] - b.min[0])), h: Math.max(1, Math.ceil(b.max[1] - b.min[1])), pivot: { x: -b.min[0], y: -b.min[1] } };
 }

@@ -687,7 +687,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - WebGL 2 with a depth buffer, flat shading by the light (and its shade setting), and ink outlines
   - sorted with sheets by depth
   - the CPU renderer, for saving flat images and for the tests
-- [ ] 9.5 Saved in `.pigm` version 6 when there are models (+ unit tests)
+- [x] 9.5 Saved in `.pigm` version 6 when there are models (+ unit tests)
 - [ ] 9.6 E2e: a low-poly cone and a box, made models, turn and move along a path with a trail, and are exported as a GIF checked frame by frame; saved and opened again; `npm run check` green; report
 
 **Stop 9B — The model editor: parts and profiles**

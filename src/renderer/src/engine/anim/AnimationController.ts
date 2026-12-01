@@ -1,4 +1,5 @@
-import { MAX_MODEL_TRIANGLES, MAX_PICTURE_TRIANGLES, modelBounds, modelTriangles, type Model } from '../model/model';
+import { modelOrigin } from '../model/modelDraw';
+import { MAX_MODEL_TRIANGLES, MAX_PICTURE_TRIANGLES, modelSheet, modelTriangles, type Model } from '../model/model';
 import type { Point, Rect } from '../core/geometry';
 import type { PaintDocument, RasterLayer } from '../doc/Document';
 import { Surface } from '../raster/Surface';
@@ -1246,7 +1247,7 @@ export class AnimationController {
   }
 
   /**
-   * Add a 3D model as a piece on `layerId`, its origin (the piece's pivot) at `at`, turned a
+   * Add a 3D model as a piece on `layerId`, its origin (and the piece's pivot) at `at`, turned a
    * little so it shows in 3D: one undo step. Null (and says why) when it's too big or there's
    * no room for another piece.
    */
@@ -1273,15 +1274,19 @@ export class AnimationController {
 
   /**
    * Give model piece `id` a new model (its shape, sizes, colours or look changed): one undo
-   * step, its origin (the pivot) keeping its place in the picture. False (and says why) when it's
-   * too big, false too when it isn't a model.
+   * step, its origin keeping its place in the picture and its pivot its place on the model. False
+   * (and says why) when it's too big, false too when it isn't a model.
    */
   setModel(id: string, model: Model, label: I18nKey = 'history.modelChange'): boolean {
     const p = this.piece(id);
     if (!p?.model || p.model === model) return false;
     if (!this.modelFits(model, p)) return false;
-    const { w, h, pivot } = modelSheet(model);
+    const { w, h } = modelSheet(model);
     if (!this.fits(w, h)) return false;
+    // The sheet grows or shrinks round the model's origin.
+    const was = modelOrigin(p.model);
+    const now = modelOrigin(model);
+    const pivot = { x: p.pivot.x + now.x - was.x, y: p.pivot.y + now.y - was.y };
     return this.change(label, () => {
       const i = this.doc.pieces.indexOf(p);
       const at = { x: p.home.x + p.pivot.x, y: p.home.y + p.pivot.y };
@@ -1660,12 +1665,6 @@ export class AnimationController {
     this.drag = null;
     this.host.animationChanged(null);
   }
-}
-
-/** A model's front view's box: the sheet that places it, the model's origin at its pivot. */
-function modelSheet(model: Model): { w: number; h: number; pivot: Point } {
-  const b = modelBounds(model) ?? { min: [0, 0, 0], max: [1, 1, 1] };
-  return { w: Math.max(1, Math.ceil(b.max[0] - b.min[0])), h: Math.max(1, Math.ceil(b.max[1] - b.min[1])), pivot: { x: -b.min[0], y: -b.min[1] } };
 }
 
 /** Two snapshots hold the same animation (pixels are compared by identity). */

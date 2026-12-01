@@ -11,6 +11,8 @@ import {
   type Layer,
   type SavedSelection,
 } from '../doc/Document';
+import { MAX_PICTURE_TRIANGLES, modelSheet, modelTriangles, type Model } from '../model/model';
+import { ModelJson, modelFromJson, modelToJson } from './modelJson';
 import { Selection } from '../doc/Selection';
 import { guide } from '../doc/guides';
 import { parseHex, toHex8 } from '../core/color';
@@ -68,11 +70,12 @@ export const PROJECT_MAGIC = 'pigmento-project';
 /**
  * Version 2 adds animation, version 3 what 1.2 adds to pieces (repeat, scroll, 3D, links),
  * version 4 what 1.3 adds (following paths, facing the way pieces go, trails, loops, spin),
- * version 5 pieces drawn frame by frame. A picture is written as the oldest version that holds
- * everything in it, so older Pigmentos open whatever they can show correctly: 1 without
- * animation, 2 with 1.1's animation only, 3 with nothing from 1.3, 4 without drawings on pieces.
+ * version 5 pieces drawn frame by frame, version 6 3D models. A picture is written as the oldest
+ * version that holds everything in it, so older Pigmentos open whatever they can show correctly:
+ * 1 without animation, 2 with 1.1's animation only, 3 with nothing from 1.3, 4 without drawings
+ * on pieces, 5 without models.
  */
-export const PROJECT_VERSION = 5;
+export const PROJECT_VERSION = 6;
 
 /** Furthest a piece can be pushed behind the canvas, or pulled in front of it, in pixels. */
 export const MAX_PIECE_DEPTH = 1e6;
@@ -90,7 +93,8 @@ function lightMoved(doc: PaintDocument): boolean {
 }
 
 /** The oldest version that holds everything in `doc`. */
-export function versionFor(doc: PaintDocument): 1 | 2 | 3 | 4 | 5 {
+export function versionFor(doc: PaintDocument): 1 | 2 | 3 | 4 | 5 | 6 {
+  if (doc.pieces.some((p) => p.model !== null)) return 6;
   if (doc.pieces.some((p) => p.drawings !== null)) return 5;
   if (doc.pieces.some((p) => p.follow !== null || p.face.on || p.face.angle !== 0 || p.trails.length > 0 || p.loop !== 'off' || p.spin !== null || p.keyframes.some((k) => k.progress !== 0))) return 4;
   if (doc.vectorLayers().some((l) => [...walkShapes(l.objects)].some((s) => s.trim || s.trimKeys?.length || s.trimTie))) return 4;
@@ -505,6 +509,8 @@ const PieceJson = z.object({
     .default(null),
   /** Version 5: its drawings repeating for the whole timeline; `end` is the frame after the last drawing's last. */
   drawingLoop: z.object({ mode: z.enum(['cycle', 'pingpong']), end: int.min(1).max(MAX_FRAMES) }).nullable().default(null),
+  /** Version 6: a 3D model (its `image` is a clear sheet the size of its front view). */
+  model: ModelJson.nullable().default(null),
   /** Version 4: spin forever, its speeds (turns a second) keyed on their own (see anim/spin.ts). */
   spin: z
     .object({
@@ -697,6 +703,7 @@ export async function saveProject(doc: PaintDocument, codec: PngCodec, thumbnail
         : {}),
       ...(v4 ? { follow: p.follow && { ...p.follow }, face: { ...p.face }, trails: p.trails.map(trailToJson), loop: p.loop, spin: p.spin && { keys: p.spin.keys.map((k) => ({ ...k })) } } : {}),
       ...(p.drawings ? { drawings: p.drawings.map((d) => ({ start: d.start, file: drawingFiles.get(d.surface)! })), drawingLoop: p.drawingLoop && { ...p.drawingLoop } } : {}),
+      ...(p.model ? { model: modelToJson(p.model) } : {}),
     });
   }
   const t = doc.timeline;
@@ -892,8 +899,17 @@ async function readAnimation(doc: PaintDocument, a: NonNullable<DocumentJson['an
   const ids = new Set<string>();
   const pieces: Piece[] = [];
   let drawingTotal = 0;
+  let triangles = 0;
   for (const p of a.pieces) {
     if (!rasters.has(p.layerId)) continue;
+    // A 3D model: checked, and all the picture's models together within the limit.
+    let model: Model | null = null;
+    if (p.model) {
+      const read = modelFromJson(p.model);
+      if ('problem' in read) throw new ProjectError('error.projectInvalid', `Model ${p.name}: ${read.problem}`);
+      model = read.model;
+      if ((triangles += modelTriangles(model)) > MAX_PICTURE_TRIANGLES) throw new ProjectError('error.projectInvalid', 'Too many triangles');
+    }
     if (p.image.w * p.image.h > MAX_PIXELS) throw new ProjectError('error.projectInvalid', `${p.image.file} is too large`);
     const png = files[p.image.file];
     if (!png) throw new ProjectError('error.projectInvalid', `${p.image.file} missing`);
@@ -911,7 +927,12 @@ async function readAnimation(doc: PaintDocument, a: NonNullable<DocumentJson['an
     let drawingLoop: CelLoop | null = null;
     // Its one picture (the drawing left, if the drawings come down to one).
     let still = src;
-    if (p.drawings) {
+    // A model's sheet is a clear one the size of its front view (it has no pixels or drawings).
+    if (model) {
+      const sheet = modelSheet(model);
+      still = new Surface(sheet.w, sheet.h);
+    }
+    if (p.drawings && !model) {
       if ((drawingTotal += p.drawings.length) > MAX_TOTAL_CELS) throw new ProjectError('error.projectInvalid', 'Too many drawings');
       const decoded = new Map([[p.image.file, src]]);
       const byStart = new Map<number, Cel>();
@@ -959,7 +980,9 @@ async function readAnimation(doc: PaintDocument, a: NonNullable<DocumentJson['an
       spin: p.spin && cleanSpin({ keys: p.spin.keys.map((k) => ({ ...k, frame: clampFrame(k.frame, a.length) })) }),
       drawings,
       drawingLoop,
-      model: null,
+      model,
+      // A model is a piece, never a group.
+      ...(model ? { kind: 'piece' as const } : {}),
     });
   }
   doc.pieces = checkLinks(pieces);

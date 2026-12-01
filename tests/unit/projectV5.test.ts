@@ -63,7 +63,7 @@ async function edited(change: (p: Record<string, unknown>) => void, drop?: strin
 describe('projects, version 5', () => {
   it('keep a piece’s drawings, their pixels and their loop, writing each drawing once', async () => {
     const doc = picture();
-    expect(PROJECT_VERSION).toBe(5);
+    expect(PROJECT_VERSION).toBe(6);
     expect(versionFor(doc)).toBe(5);
     const { doc: back, json, files } = await reopen(doc);
     expect(json.version).toBe(5);

@@ -4,7 +4,7 @@ import { frameApply, frameChain, type Frame } from '../anim/frames';
 import type { Piece } from '../anim/piece';
 import { NEAR, rotation, shadeFor, type Light, type Space, type Vec3 } from '../anim/space';
 import { triangulateFace, type Mesh } from './mesh';
-import { modelBounds, partFrames, type Model } from './model';
+import { modelBounds, modelSheet, partFrames, type Model } from './model';
 
 /**
  * A model piece as the camera sees it at one moment: its faces cut into triangles, each corner
@@ -61,17 +61,40 @@ const normalOf = (pts: readonly Vec3[]): Vec3 => {
   return [nx / l, ny / l, nz / l];
 };
 
+const origins = new WeakMap<Model, Point>();
+
+/**
+ * Where a model's origin is on its piece's sheet (the front view's box, from its top left), so
+ * the model sits on the sheet wherever the piece's pivot is moved to.
+ */
+export function modelOrigin(model: Model): Point {
+  let o = origins.get(model);
+  if (!o) {
+    o = modelSheet(model).pivot;
+    origins.set(model, o);
+  }
+  return o;
+}
+
+/** A frame placing a model's own points in 3D, from its piece's frame. */
+function modelFrame(model: Model, frame: Readonly<Frame>): Frame {
+  const o = modelOrigin(model);
+  return frameChain(frame, [1, 0, 0, o.x, 0, 1, 0, o.y, 0, 0, 1, 0]);
+}
+
 /**
  * Model piece p at a moment: `frame` places its own pixels in 3D (its pose), `space` is the
  * camera, `light` the picture's light, shading as strongly as the piece's Shade.
  */
-export function screenModel(p: Pick<Piece, 'model' | 'pivot' | 'shade'>, frame: Readonly<Frame>, space: Space, light: Light | null): ScreenModel {
-  const model = p.model!;
+export function screenModel(p: Pick<Piece, 'model' | 'shade'>, frame: Readonly<Frame>, space: Space, light: Light | null): ScreenModel {
+  return screenOf(p.model!, p.shade, modelFrame(p.model!, frame), space, light);
+}
+
+/** A model whose own points `base` places in 3D, as `space` sees it. */
+function screenOf(model: Model, shade: number, base: Readonly<Frame>, space: Space, light: Light | null): ScreenModel {
   const { cx, cy, f, px, py, pz } = space;
   const near = f * NEAR;
   const eye: Vec3 = [cx + px, cy + py, pz - f];
-  // The model's origin sits at the piece's pivot.
-  const base = frameChain(frame, [1, 0, 0, p.pivot.x, 0, 1, 0, p.pivot.y, 0, 0, 1, 0]);
   const frames = partFrames(model);
   const tris: number[] = [];
   const colors: number[] = [];
@@ -111,7 +134,7 @@ export function screenModel(p: Pick<Piece, 'model' | 'pivot' | 'shade'>, frame: 
       const facing = n[0] * (eye[0] - c[0]) + n[1] * (eye[1] - c[1]) + n[2] * (eye[2] - c[2]) > 0;
       // The side the camera sees, lit as a sheet's front would be.
       const seen: Vec3 = facing ? n : [-n[0], -n[1], -n[2]];
-      const shade = light ? shadeFor([-seen[0], -seen[1], -seen[2]], true, light, p.shade) : 1;
+      const tone = light ? shadeFor([-seen[0], -seen[1], -seen[2]], true, light, shade) : 1;
       const col = face.color ?? part.color;
       for (const [a, b, cc] of faceTris[fi]) {
         const sa = screen[face.v[a]];
@@ -119,7 +142,7 @@ export function screenModel(p: Pick<Piece, 'model' | 'pivot' | 'shade'>, frame: 
         const sc = screen[face.v[cc]];
         if (!sa || !sb || !sc) continue;
         tris.push(sa.x, sa.y, sa.z, sb.x, sb.y, sb.z, sc.x, sc.y, sc.z);
-        colors.push(col.r * shade, col.g * shade, col.b * shade, col.a);
+        colors.push(col.r * tone, col.g * tone, col.b * tone, col.a);
         take(sa.x, sa.y, sa.z);
         take(sb.x, sb.y, sb.z);
         take(sc.x, sc.y, sc.z);
@@ -192,7 +215,7 @@ export function modelCorners(p: Piece, frame: Readonly<Frame>, space: Space): Po
     boxes.set(model, box);
   }
   const { cx, cy, f, px, py, pz } = space;
-  const base = frameChain(frame, [1, 0, 0, p.pivot.x, 0, 1, 0, p.pivot.y, 0, 0, 1, 0]);
+  const base = modelFrame(model, frame);
   const pts: Point[] = [];
   for (const c of box) {
     const W = frameApply(base, c[0], c[1], c[2]);
@@ -298,7 +321,7 @@ export function modelPreview(model: Model, w: number, h: number, tilt: number, t
   const frame = [...row(0, w / 2), ...row(1, h / 2), ...row(2, 0)] as Frame;
   const scaled: Model = { parts: model.parts, look: { ...model.look, outlineWidth: Math.max(0.75, model.look.outlineWidth * s) } };
   const space: Space = { cx: w / 2, cy: h / 2, f: 4 * Math.max(w, h), px: 0, py: 0, pz: 0 };
-  const img = rasterizeModel(screenModel({ model: scaled, pivot: { x: 0, y: 0 }, shade }, frame, space, light), { x: 0, y: 0, w, h });
+  const img = rasterizeModel(screenOf(scaled, shade, frame, space, light), { x: 0, y: 0, w, h });
   for (let y = 0; y < img.h; y++) out.set(img.data.subarray(y * img.w * 4, (y + 1) * img.w * 4), ((img.y + y) * w + img.x) * 4);
   return out;
 }
