@@ -4,7 +4,9 @@ import type { Vec3 } from '../../anim/space';
 import { modelShape, shapeParams, type ModelShapeId } from '../library';
 import { meshBounds, transformMesh } from '../mesh';
 import { cleanProfile, profileMesh, type ExtrudeProfile, type PartProfile, type SpinProfile } from '../profile';
-import { HOME_PLACE, newPartId, partFrame, partFrames, type Model, type Part, type PartPlace } from '../model';
+import { HOME_PLACE, keyedPlaceAt, newPartId, partFrame, partFrames, partSpunAt, type Model, type Part, type PartKey, type PartPlace } from '../model';
+import { MAX_SPIN, type Spin, type SpinAxes } from '../../anim/spin';
+import type { Easing } from '../../anim/interpolate';
 
 /**
  * What the model editor does to a model's parts, as pure functions: each gives a new model (and
@@ -80,7 +82,7 @@ export function deleteParts(model: Model, ids: readonly string[]): Model | null 
     const world = frames.get(p.id) ?? partFrame(p.place);
     const base = parent ? frames.get(parent) : undefined;
     const inv = base ? frameInvert(base) : IDENTITY_FRAME;
-    return { ...p, parent, place: placeFromFrame(inv ? frameChain(inv, world) : world) };
+    return { ...p, parent, place: placeFromFrame(inv ? frameChain(inv, world) : world, p.pivot) };
   });
   return { ...model, parts };
 }
@@ -141,6 +143,90 @@ export function colorParts(model: Model, ids: readonly string[], color: RGBA): M
   return { ...model, parts: model.parts.map((p) => (chosen.has(p.id) && !same(p.color, color) ? { ...p, color: { ...color } } : p)) };
 }
 
+/**
+ * A part put at `place` as it's seen at `frame` (its spin then included): a part with keys gets a
+ * key there (easing on as the key before it did), one without them a new place. Its spin is taken
+ * back out, so it goes on turning from there.
+ */
+export function placePartAt(model: Model, id: string, place: PartPlace, frame: number, fps: number): Model {
+  return {
+    ...model,
+    parts: model.parts.map((p) => {
+      if (p.id !== id) return p;
+      const spun = partSpunAt(p, frame, fps);
+      const at: PartPlace = spun ? { ...clonePlace(place), rotation: [place.rotation[0] - spun[0], place.rotation[1] - spun[1], place.rotation[2] - spun[2]] } : clonePlace(place);
+      if (!p.keys?.length) return { ...p, place: at };
+      return { ...p, keys: withKey(p.keys, frame, at) };
+    }),
+  };
+}
+
+/** Keys with one at `frame` (replacing one there), in order; a new one eases as the key before it. */
+function withKey(keys: readonly PartKey[], frame: number, place: PartPlace): PartKey[] {
+  const here = keys.find((k) => k.frame === frame);
+  const before = [...keys].reverse().find((k) => k.frame < frame);
+  const key: PartKey = { frame, place, easing: here?.easing ?? before?.easing ?? 'linear' };
+  return [...keys.filter((k) => k.frame !== frame), key].sort((a, b) => a.frame - b.frame);
+}
+
+/** A key for a part at `frame`, where its keys (or its place) have it then. */
+export function keyPart(model: Model, id: string, frame: number): Model {
+  return { ...model, parts: model.parts.map((p) => (p.id !== id || p.keys?.some((k) => k.frame === frame) ? p : { ...p, keys: withKey(p.keys ?? [], frame, clonePlace(keyedPlaceAt(p, frame))) })) };
+}
+
+/** A part's key at `frame` taken out; its last key leaves it at that key's place. */
+export function unkeyPart(model: Model, id: string, frame: number): Model {
+  return {
+    ...model,
+    parts: model.parts.map((p) => {
+      const key = p.id === id ? p.keys?.find((k) => k.frame === frame) : undefined;
+      if (!key || !p.keys) return p;
+      const keys = p.keys.filter((k) => k !== key);
+      return keys.length ? { ...p, keys } : { ...p, keys: [], place: clonePlace(key.place) };
+    }),
+  };
+}
+
+/** A part's key moved from one frame to another (replacing one there). */
+export function movePartKey(model: Model, id: string, from: number, to: number): Model {
+  if (from === to) return model;
+  return {
+    ...model,
+    parts: model.parts.map((p) => {
+      const key = p.id === id ? p.keys?.find((k) => k.frame === from) : undefined;
+      if (!key || !p.keys) return p;
+      return { ...p, keys: [...p.keys.filter((k) => k.frame !== from && k.frame !== to), { ...key, frame: to }].sort((a, b) => a.frame - b.frame) };
+    }),
+  };
+}
+
+/** How a part's key eases on to the next. */
+export function setPartKeyEasing(model: Model, id: string, frame: number, easing: Easing): Model {
+  return { ...model, parts: model.parts.map((p) => (p.id === id && p.keys?.some((k) => k.frame === frame && k.easing !== easing) ? { ...p, keys: p.keys.map((k) => (k.frame === frame ? { ...k, easing } : k)) } : p)) };
+}
+
+/** A part's pivot moved (in its own space), the part staying where it is: its place and every key's. */
+export function setPartPivot(model: Model, id: string, pivot: Readonly<Vec3>): Model {
+  return {
+    ...model,
+    parts: model.parts.map((p) => {
+      if (p.id !== id) return p;
+      const was = p.pivot ?? [0, 0, 0];
+      if (was.every((v, i) => v === pivot[i])) return p;
+      const again = (place: PartPlace) => placeFromFrame(partFrame(place, was), pivot);
+      return { ...p, pivot: [...pivot] as Vec3, place: again(p.place), ...(p.keys ? { keys: p.keys.map((k) => ({ ...k, place: again(k.place) })) } : {}) };
+    }),
+  };
+}
+
+/** A part turning on and on at these speeds (turns a second); none at all stops it. */
+export function setPartSpin(model: Model, id: string, speeds: Readonly<SpinAxes>): Model {
+  const clean = (v: number) => Math.max(-MAX_SPIN, Math.min(MAX_SPIN, Number.isFinite(v) ? v : 0));
+  const s = { spin: clean(speeds.spin), tilt: clean(speeds.tilt), turn: clean(speeds.turn) };
+  const spin: Spin | null = s.spin || s.tilt || s.turn ? { keys: [{ frame: 0, ...s, easing: 'linear' }] } : null;
+  return { ...model, parts: model.parts.map((p) => (p.id === id ? { ...p, spin } : p)) };
+}
+
 /** Each part's box in the model's space (its mesh where it's placed), by id. */
 export function partBoxes(model: Model): Map<string, { min: Vec3; max: Vec3 }> {
   const frames = partFrames(model);
@@ -157,10 +243,11 @@ export function clonePlace(p: Readonly<PartPlace>): PartPlace {
 }
 
 /**
- * The place (position, rotation and scale) a frame comes from: the inverse of partFrame. A frame
- * with shear (a turned part on a stretched one) comes out as near as a place can be.
+ * The place (position, rotation and scale) a frame comes from, for a part turning about `pivot`:
+ * the inverse of partFrame. A frame with shear (a turned part on a stretched one) comes out as
+ * near as a place can be.
  */
-export function placeFromFrame(F: Readonly<Frame>): PartPlace {
+export function placeFromFrame(F: Readonly<Frame>, pivot: Readonly<Vec3> = [0, 0, 0]): PartPlace {
   const col = (i: number): Vec3 => [F[i], F[4 + i], F[8 + i]];
   const cols = [col(0), col(1), col(2)];
   const scale = cols.map((c) => Math.hypot(c[0], c[1], c[2])) as Vec3;
@@ -171,7 +258,9 @@ export function placeFromFrame(F: Readonly<Frame>): PartPlace {
     scale[0] = -scale[0];
     unit[0] = unit[0].map((v) => -v) as Vec3;
   }
-  return { position: [F[3], F[7], F[11]], rotation: eulerOf(unit), scale };
+  // Its position is where the frame takes its pivot.
+  const position = [0, 1, 2].map((i) => F[i * 4 + 3] + F[i * 4] * pivot[0] + F[i * 4 + 1] * pivot[1] + F[i * 4 + 2] * pivot[2]) as Vec3;
+  return { position, rotation: eulerOf(unit), scale };
 }
 
 /**

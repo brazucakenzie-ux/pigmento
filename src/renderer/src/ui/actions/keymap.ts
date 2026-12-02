@@ -92,7 +92,7 @@ function inEditor(id: string): boolean {
 }
 
 /** What the picture's keys still do in the model editor: saving, undo, the timeline and help. */
-const KEPT_IN_EDITOR = new Set(['save', 'saveAs', 'undo', 'redo', 'animPlay', 'animPrevFrame', 'animNextFrame', 'animPrevKey', 'animNextKey', 'shortcuts', 'panels', 'fullscreen']);
+const KEPT_IN_EDITOR = new Set(['save', 'saveAs', 'undo', 'redo', 'animPlay', 'animPrevFrame', 'animNextFrame', 'animPrevKey', 'animNextKey', 'shortcuts', 'panels', 'fullscreen', 'timeline']);
 
 /** The action a shortcut runs: pressing a shared tool letter again moves to the next tool. */
 export function actionForCombo(combo: string, currentTool: string, editing = useUi.getState().modelEditor !== null): string | undefined {

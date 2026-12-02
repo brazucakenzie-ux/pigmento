@@ -166,7 +166,7 @@ export function pieceAt(pieces: readonly Piece[], scene: Scene, p: Point): Piece
     const piece = pieces[i];
     if (!scene.shows(piece)) continue;
     if (piece.model) {
-      if (modelHit(screenModel(piece, scene.pose(piece).frame, scene.space, null), p)) return piece;
+      if (modelHit(screenModel(piece, scene.pose(piece).frame, scene.space, null, scene.model(piece)!), p)) return piece;
       continue;
     }
     const q = docToPixel(piece, scene, p);

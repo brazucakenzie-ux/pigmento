@@ -86,7 +86,7 @@ export function drawPiece(view: PixelView, r: Rect, p: Piece, scene: Scene, ligh
   if (!scene.shows(p)) return;
   if (p.model) {
     const ps = scene.pose(p);
-    const img = rasterizeModel(screenModel(p, ps.frame, scene.space, light), r);
+    const img = rasterizeModel(screenModel(p, ps.frame, scene.space, light, scene.model(p)!), r);
     if (img.w > 0 && img.h > 0) applyImage(view, { x: img.x, y: img.y, w: img.w, h: img.h }, { data: img.data, stride: img.w, ox: img.x, oy: img.y }, 'over', ps.opacity * alpha);
     return;
   }

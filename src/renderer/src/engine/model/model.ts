@@ -1,4 +1,6 @@
 import type { RGBA } from '../core/color';
+import { ease, type Easing } from '../anim/interpolate';
+import { spunAt, type Spin } from '../anim/spin';
 import type { ModelShapeId } from './library';
 import type { PartProfile } from './profile';
 import { frameChain, IDENTITY_FRAME, type Frame } from '../anim/frames';
@@ -37,6 +39,19 @@ export interface Part {
   readonly profile?: PartProfile | null;
   /** Shown again mirrored across the model's middle (x = 0), following every change to it. */
   readonly mirror?: boolean;
+  /** The point of its own (its mesh's space) it turns and scales about; its place puts that point at its position. */
+  readonly pivot?: Vec3;
+  /** Its place keyed over time (by frame, one a frame, in order); none: it stays at its place. */
+  readonly keys?: readonly PartKey[];
+  /** Turning on and on (speeds in turns a second, as a piece's spin), on top of its place or keys. */
+  readonly spin?: Spin | null;
+}
+
+/** A part's place at a frame, easing on to the next key. */
+export interface PartKey {
+  readonly frame: number;
+  readonly place: PartPlace;
+  readonly easing: Easing;
 }
 
 /** A library shape with its settings. */
@@ -77,8 +92,10 @@ export function newPartId(): string {
   return `part-${nextPart++}-${Date.now().toString(36)}`;
 }
 
-/** Where a part's own points land in its parent's space. */
-export function partFrame(p: Readonly<PartPlace>): Frame {
+const ZERO: Vec3 = [0, 0, 0];
+
+/** Where a part's own points land in its parent's space: its pivot at its position, turned and scaled about it. */
+export function partFrame(p: Readonly<PartPlace>, pivot: Readonly<Vec3> = ZERO): Frame {
   const [tilt, turn, spin] = p.rotation;
   const [sx, sy, sz] = p.scale;
   const { c0, c1, c2 } = rotation(tilt, turn);
@@ -87,7 +104,12 @@ export function partFrame(p: Readonly<PartPlace>): Frame {
   const sn = Math.sin(spin);
   const s0: Vec3 = [c0[0] * cs + c1[0] * sn, c0[1] * cs + c1[1] * sn, c0[2] * cs + c1[2] * sn];
   const s1: Vec3 = [-c0[0] * sn + c1[0] * cs, -c0[1] * sn + c1[1] * cs, -c0[2] * sn + c1[2] * cs];
-  const row = (i: number): [number, number, number, number] => [s0[i] * sx, s1[i] * sy, c2[i] * sz, p.position[i]];
+  const lin = (i: number): [number, number, number] => [s0[i] * sx, s1[i] * sy, c2[i] * sz];
+  // T(position) · R · S · T(−pivot).
+  const row = (i: number): [number, number, number, number] => {
+    const [a, b, c] = lin(i);
+    return [a, b, c, p.position[i] - (a * pivot[0] + b * pivot[1] + c * pivot[2])];
+  };
   return [...row(0), ...row(1), ...row(2)] as Frame;
 }
 
@@ -101,7 +123,7 @@ export function partFrames(m: Model): Map<string, Frame> {
     const parent = p.parent ? byId.get(p.parent) : undefined;
     // A loop of parents (never made, but kept safe) stops at the model.
     const base = parent && !seen.has(parent.id) ? frameOf(parent, new Set(seen).add(p.id)) : IDENTITY_FRAME;
-    const f = frameChain(base, partFrame(p.place));
+    const f = frameChain(base, partFrame(p.place, p.pivot));
     out.set(p.id, f);
     return f;
   };
@@ -147,4 +169,62 @@ export function modelBounds(m: Model): { min: Vec3; max: Vec3 } | null {
 export function modelSheet(model: Model): { w: number; h: number; pivot: { x: number; y: number } } {
   const b = modelBounds(model) ?? { min: [0, 0, 0], max: [1, 1, 1] };
   return { w: Math.max(1, Math.ceil(b.max[0] - b.min[0])), h: Math.max(1, Math.ceil(b.max[1] - b.min[1])), pivot: { x: -b.min[0], y: -b.min[1] } };
+}
+
+/** The part moves (keys or spin): it has a row in the timeline, and its place depends on the frame. */
+export function partMoves(p: Part): boolean {
+  return (p.keys?.length ?? 0) > 0 || (p.spin?.keys.length ?? 0) > 0;
+}
+
+/** How far a part's spin has turned it by `frame` (radians: tilt, turn, spin), or null when it doesn't spin. */
+export function partSpunAt(p: Part, frame: number, fps: number): Vec3 | null {
+  if (!p.spin?.keys.length) return null;
+  const t = spunAt({ spin: p.spin, loop: 'off', keyframes: p.keys ?? [] }, frame, fps);
+  return [t.tilt * Math.PI * 2, t.turn * Math.PI * 2, t.spin * Math.PI * 2];
+}
+
+/** A part's keyed place at `frame` (held before its first key and after its last), or its place when it has no keys. */
+export function keyedPlaceAt(p: Part, frame: number): PartPlace {
+  const keys = p.keys;
+  if (!keys?.length) return p.place;
+  if (frame <= keys[0].frame) return keys[0].place;
+  const last = keys[keys.length - 1];
+  if (frame >= last.frame) return last.place;
+  let i = 0;
+  while (keys[i + 1].frame <= frame) i++;
+  const a = keys[i];
+  const b = keys[i + 1];
+  const e = ease(a.easing, (frame - a.frame) / (b.frame - a.frame));
+  const mix = (x: Vec3, y: Vec3): Vec3 => [0, 1, 2].map((k) => x[k] + (y[k] - x[k]) * e) as Vec3;
+  return { position: mix(a.place.position, b.place.position), rotation: mix(a.place.rotation, b.place.rotation), scale: mix(a.place.scale, b.place.scale) };
+}
+
+/** A part's place at `frame`: its keys', turned on by its spin. */
+export function partPlaceAt(p: Part, frame: number, fps: number): PartPlace {
+  const keyed = keyedPlaceAt(p, frame);
+  const spun = partSpunAt(p, frame, fps);
+  return spun ? { ...keyed, rotation: [keyed.rotation[0] + spun[0], keyed.rotation[1] + spun[1], keyed.rotation[2] + spun[2]] } : keyed;
+}
+
+const posed = new WeakMap<Model, Map<string, Model>>();
+
+/**
+ * The model as it is at `frame`: each moving part at its place then (the same model when none
+ * moves). A few frames are kept for each model, for scrubbing back and forth.
+ */
+export function modelAt(m: Model, frame: number, fps: number): Model {
+  if (!m.parts.some(partMoves)) return m;
+  let byFrame = posed.get(m);
+  if (!byFrame) {
+    byFrame = new Map();
+    posed.set(m, byFrame);
+  }
+  const key = `${frame}|${fps}`;
+  let out = byFrame.get(key);
+  if (!out) {
+    out = { ...m, parts: m.parts.map((p) => (partMoves(p) ? { ...p, place: partPlaceAt(p, frame, fps) } : p)) };
+    if (byFrame.size >= 8) byFrame.delete(byFrame.keys().next().value!);
+    byFrame.set(key, out);
+  }
+  return out;
 }

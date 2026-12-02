@@ -464,7 +464,7 @@ export class Renderer {
   /** A model piece: on the GPU with a depth buffer, or rasterized on the CPU if it can't. */
   private drawModel(ctx: Ctx2D | CanvasRenderingContext2D, p: Piece, scene: Scene, area: Rect, alpha: number): void {
     const ps = scene.pose(p);
-    this.paintModel(ctx, screenModel(p, ps.frame, scene.space, this.doc.light), area, ps.opacity * alpha);
+    this.paintModel(ctx, screenModel(p, ps.frame, scene.space, this.doc.light, scene.model(p)!), area, ps.opacity * alpha);
   }
 
   /** A model's triangles onto ctx inside `area` (in ctx's units), on the GPU or the CPU if it can't. */

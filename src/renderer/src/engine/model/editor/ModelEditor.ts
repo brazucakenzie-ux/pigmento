@@ -6,11 +6,11 @@ import type { Light, Vec3 } from '../../anim/space';
 import type { I18nKey, I18nParams } from '../../../i18n';
 import type { Overlay } from '../../render/Overlay';
 import type { ModelShapeId } from '../library';
-import { modelBounds, partFrames, type Model, type ModelLook, type PartPlace } from '../model';
+import { modelAt, modelBounds, partFrames, type Model, type ModelLook, type PartPlace } from '../model';
 import { modelPick, screenModelAt, type ScreenModel } from '../modelDraw';
 import { focalLength, fitView, gridPlane, namedView, orbit, pan, projectPoint, startView, viewFrame, viewName, viewRay, viewRotation, viewSpace, zoomAt, type ModelCamera, type ModelViewName } from './modelCamera';
 import { alongLine, axisRotation, gizmoShape, hitGizmo, onViewPlane, viewDirection, type GizmoHandle, type GizmoMode, type GizmoShape } from './gizmo';
-import { addPart, addProfilePart, clonePlace, colorParts, deleteParts, mirrorParts, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
+import { addPart, addProfilePart, clonePlace, colorParts, deleteParts, keyPart, mirrorParts, placePartAt, setPartPivot, setPartSpin, unkeyPart, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
 import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type ProfilePlane } from '../profile';
 
 /**
@@ -23,8 +23,9 @@ import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type 
  */
 
 export interface ModelEditorHost {
-  readonly anim: { piece(id: string | null): Piece | null; setModel(id: string, model: Model, label?: I18nKey): boolean };
-  readonly doc: { readonly light: Light };
+  /** The model's piece, changes to it, and the frame shown (the model is shown as it is then). */
+  readonly anim: { piece(id: string | null): Piece | null; setModel(id: string, model: Model, label?: I18nKey): boolean; readonly frame: number };
+  readonly doc: { readonly light: Light; readonly timeline: { readonly fps: number } };
   /** Something the editor shows changed: draw it again and tell the interface. */
   editorChanged(): void;
   notify(kind: 'info' | 'error', key: I18nKey, params?: I18nParams): void;
@@ -40,6 +41,13 @@ export interface ModelEditorPart {
   /** The profile it's made from (its outline left out), while it's still just that. */
   profile: ExtrudeSettings & { kind: 'extrude' } | SpinSettings & { kind: 'spin' } | null;
   mirror: boolean;
+  /** The point of its own it turns and scales about. */
+  pivot: Vec3;
+  /** The frames it has keys at, and whether one is at the frame shown. */
+  keys: number[];
+  keyed: boolean;
+  /** Turns a second, each way it can turn on and on. */
+  spin: { spin: number; tilt: number; turn: number };
 }
 
 export interface ExtrudeSettings {
@@ -194,9 +202,15 @@ export class ModelEditor {
     return this.piece?.model ?? null;
   }
 
-  /** What the view shows: a drag's preview, the part an outline would make, or the model. */
+  /** The model as it is at the frame shown (its moving parts where they are then). */
+  get posed(): Model | null {
+    const m = this.model;
+    return m ? modelAt(m, this.host.anim.frame, this.host.doc.timeline.fps) : null;
+  }
+
+  /** What the view shows: a drag's preview, the part an outline would make, or the model at the frame shown. */
   get shown(): Model | null {
-    return this.preview ?? this.draftModel ?? this.model;
+    return this.preview ?? this.draftModel ?? this.posed;
   }
 
   /** An outline is being made for Extrude or Spin. */
@@ -233,7 +247,7 @@ export class ModelEditor {
       view: viewName(this.camera),
       parts: m ? m.parts.map((q) => ({ id: q.id, name: q.name, parent: q.parent })) : [],
       selected: [...this.selected],
-      part: one ? { id: one.id, name: one.name, place: clonePlace(one.place), color: { ...one.color }, shape: one.shape ? { id: one.shape.id, params: { ...one.shape.params } } : null, profile: profileSettings(one.profile ?? null), mirror: one.mirror === true } : null,
+      part: one ? { id: one.id, name: one.name, place: clonePlace(one.place), color: { ...one.color }, shape: one.shape ? { id: one.shape.id, params: { ...one.shape.params } } : null, profile: profileSettings(one.profile ?? null), mirror: one.mirror === true, pivot: [...(one.pivot ?? [0, 0, 0])] as Vec3, keys: (one.keys ?? []).map((k) => k.frame), keyed: (one.keys ?? []).some((k) => k.frame === this.host.anim.frame), spin: { spin: one.spin?.keys[0]?.spin ?? 0, tilt: one.spin?.keys[0]?.tilt ?? 0, turn: one.spin?.keys[0]?.turn ?? 0 } } : null,
       tool: this.tool,
       snap: this.snap,
       grid: this.grid,
@@ -345,12 +359,42 @@ export class ModelEditor {
     return m ? this.apply(renamePart(m, id, name), 'history.modelRenamePart') : false;
   }
 
-  /** A part placed by numbers (the options bar). */
+  /** A part placed by numbers (the options bar), as it's seen at the frame shown: a keyed part gets a key there. */
   setPlace(id: string, place: PartPlace): boolean {
     const m = this.model;
-    const p = m?.parts.find((q) => q.id === id);
+    const p = this.posed?.parts.find((q) => q.id === id);
     if (!m || !p || samePlace(p.place, place)) return false;
-    return this.apply(placePart(m, id, place), 'history.modelPlacePart');
+    return this.apply(placePartAt(m, id, place, this.host.anim.frame, this.host.doc.timeline.fps), 'history.modelPlacePart');
+  }
+
+  /** A key for the selected part at the frame shown: from now on, placing it at a frame keys it there. */
+  keyPart(): boolean {
+    const m = this.model;
+    const id = this.selected[0];
+    return m && id ? this.apply(keyPart(m, id, this.host.anim.frame), 'history.modelKeyPart') : false;
+  }
+
+  /** The selected part's key at the frame shown taken out. */
+  unkeyPart(): boolean {
+    const m = this.model;
+    const id = this.selected[0];
+    return m && id ? this.apply(unkeyPart(m, id, this.host.anim.frame), 'history.modelUnkeyPart') : false;
+  }
+
+  /** A part's pivot (in its own space), the part staying where it is. */
+  setPivot(id: string, pivot: Vec3): boolean {
+    const m = this.model;
+    return m ? this.apply(setPartPivot(m, id, pivot), 'history.modelPivot') : false;
+  }
+
+  /** A part turning on and on (turns a second); all nought stops it. */
+  spinPart(id: string, speeds: { spin: number; tilt: number; turn: number }): boolean {
+    const m = this.model;
+    const p = m?.parts.find((q) => q.id === id);
+    if (!m || !p) return false;
+    const was = p.spin?.keys[0];
+    if (was ? was.spin === speeds.spin && was.tilt === speeds.tilt && was.turn === speeds.turn && p.spin!.keys.length === 1 : !speeds.spin && !speeds.tilt && !speeds.turn) return false;
+    return this.apply(setPartSpin(m, id, speeds), 'history.modelPartSpin');
   }
 
   /** A library part's settings (sizes, sides). */
@@ -546,9 +590,15 @@ export class ModelEditor {
   gizmo(model: Model | null = this.shown): { shape: GizmoShape; pivot: Vec3; axes: Vec3[]; frames: Map<string, Frame> } | null {
     if (!model || !this.selected.length) return null;
     const frames = partFrames(model);
-    const origins = this.selected.map((id) => frames.get(id)).filter((f): f is Frame => !!f);
-    if (!origins.length) return null;
-    const pivot = [3, 7, 11].map((k) => origins.reduce((s, f) => s + f[k], 0) / origins.length) as Vec3;
+    const chosen = this.selected.map((id) => ({ f: frames.get(id), p: model.parts.find((q) => q.id === id) })).filter((x): x is { f: Frame; p: NonNullable<typeof x.p> } => !!x.f && !!x.p);
+    if (!chosen.length) return null;
+    const origins = chosen.map((x) => x.f);
+    // Each part's pivot, where its frame puts it.
+    const at = chosen.map(({ f, p }) => {
+      const v = p.pivot ?? [0, 0, 0];
+      return [0, 1, 2].map((i) => f[i * 4 + 3] + f[i * 4] * v[0] + f[i * 4 + 1] * v[1] + f[i * 4 + 2] * v[2]);
+    });
+    const pivot = [0, 1, 2].map((k) => at.reduce((s, q) => s + q[k], 0) / at.length) as Vec3;
     // Stretching goes along the (first) part's own axes; moving and turning along the model's.
     const first = origins[0];
     const axes =
@@ -585,7 +635,7 @@ export class ModelEditor {
     if (d && button === 2) return;
     if (button === 0 && !mods.space) {
       const g = this.gizmo();
-      const m = this.model;
+      const m = this.posed;
       const handle = g ? hitGizmo(g.shape, this.tool, sp) : null;
       if (g && m && handle) {
         const moving = this.selected.filter((pid) => !this.ancestorSelected(m, pid));
@@ -661,7 +711,15 @@ export class ModelEditor {
         const b = next.parts.find((p) => p.id === pid);
         return a && b && !samePlace(a.place, b.place);
       });
-      if (next && moved && changed) this.apply(next, d.mode === 'move' ? 'history.modelMovePart' : d.mode === 'turn' ? 'history.modelTurnPart' : 'history.modelScalePart');
+      const rest = this.model;
+      if (next && rest && moved && changed) {
+        let written = rest;
+        for (const pid of d.moving) {
+          const p = next.parts.find((q) => q.id === pid);
+          if (p) written = placePartAt(written, pid, p.place, this.host.anim.frame, this.host.doc.timeline.fps);
+        }
+        this.apply(written, d.mode === 'move' ? 'history.modelMovePart' : d.mode === 'turn' ? 'history.modelTurnPart' : 'history.modelScalePart');
+      }
       this.changed();
       return;
     }
@@ -725,7 +783,7 @@ export class ModelEditor {
       let next = m;
       for (const pid of d.moving) {
         const f = d.frames.get(pid);
-        if (f) next = placePart(next, pid, placeFromFrame(frameChain(parentInverse(pid), frameChain(T, f))));
+        if (f) next = placePart(next, pid, placeFromFrame(frameChain(parentInverse(pid), frameChain(T, f)), m.parts.find((p) => p.id === pid)?.pivot));
       }
       return next;
     };

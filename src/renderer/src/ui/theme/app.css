@@ -3565,3 +3565,8 @@ dialog.tour::backdrop {
   width: 100%;
   height: 28px;
 }
+.model-spin {
+  display: grid;
+  gap: 8px;
+  padding: 4px;
+}

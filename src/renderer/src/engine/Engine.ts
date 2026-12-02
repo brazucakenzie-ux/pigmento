@@ -1,3 +1,4 @@
+import { movePartKey, setPartKeyEasing, unkeyPart } from './model/editor/partOps';
 import { followedShape } from './anim/follow';
 import type { Follow } from './anim/piece';
 import { flattenSubPath } from './anim/pathMeasure';
@@ -698,6 +699,35 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     for (let i = 0; i < xs.length; i += step) pts.push([xs[i], ys[i]]);
     ed.useOutline(pts, `${f.layerId}/${f.objectId}/${f.sub}`);
     return true;
+  }
+
+  /** A model part's key moved to another frame (the timeline). */
+  movePartKey(pieceId: string, partId: string, from: number, to: number): boolean {
+    const m = this.anim.piece(pieceId)?.model;
+    if (!m || from === to) return false;
+    const next = movePartKey(m, partId, from, to);
+    return next.parts.some((p, i) => p !== m.parts[i]) && this.anim.setModel(pieceId, next, 'history.keyframeMove');
+  }
+
+  /** A model part's key taken out (the timeline). */
+  removePartKey(pieceId: string, partId: string, frame: number): boolean {
+    const m = this.anim.piece(pieceId)?.model;
+    if (!m) return false;
+    const next = unkeyPart(m, partId, frame);
+    return next.parts.some((p, i) => p !== m.parts[i]) && this.anim.setModel(pieceId, next, 'history.modelUnkeyPart');
+  }
+
+  /** How a model part's key eases on (the timeline). */
+  setPartKeyEasing(pieceId: string, partId: string, frame: number, easing: Easing): boolean {
+    const m = this.anim.piece(pieceId)?.model;
+    if (!m) return false;
+    const next = setPartKeyEasing(m, partId, frame, easing);
+    return next.parts.some((p, i) => p !== m.parts[i]) && this.anim.setModel(pieceId, next, 'history.modelPartEasing');
+  }
+
+  /** Open the model editor on a model piece with one of its parts selected. */
+  editPart(pieceId: string, partId: string): void {
+    if (this.openModelEditor(pieceId)) this._modelEditor?.select([partId]);
   }
 
   /** Back to the picture (Done, Esc). */

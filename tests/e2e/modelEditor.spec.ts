@@ -309,3 +309,64 @@ test('mirror follows its part live; parts take a colour; the model’s ink goes 
   expect((await page.evaluate(() => window.__pigmentoTest!.modelEditor()))).not.toBeNull();
   expect((await steps(page)).filter((s) => s === 'Ink outline')).toHaveLength(2);
 });
+
+test('moving parts: a spinning one and a keyed one, rows in the timeline, posed in the picture', async () => {
+  const { page } = h;
+  await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  const field = async (name: string, value: string) => {
+    await bar.getByRole('textbox', { name, exact: true }).fill(value);
+    await bar.getByRole('textbox', { name, exact: true }).press('Enter');
+  };
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  await expect(timeline).toBeHidden();
+  await page.evaluate(() => window.__pigmentoTest!.setFrame(0));
+
+  // A thin blade in front of the box, spinning twice a second round its own z.
+  await ribbon.getByRole('button', { name: 'Add part' }).click();
+  await page.getByRole('menuitem', { name: 'Box' }).click();
+  for (const [name, v] of [['Width', '160'], ['Height', '16'], ['Depth', '8'], ['Z', '-70']]) await field(name, v);
+  await bar.getByRole('button', { name: 'Spin' }).click();
+  await page.getByRole('textbox', { name: 'Spin speed' }).fill('2');
+  await page.getByRole('textbox', { name: 'Spin speed' }).press('Enter');
+  await page.keyboard.press('Escape');
+  expect((await editor(page))!.part!.spin.spin).toBe(2);
+  // A part that moves brings up the timeline.
+  await expect(timeline).toBeVisible();
+  expect(await steps(page)).toContain('Part spin');
+
+  // Its pivot moved to its left end: it stays where it is.
+  const was = (await editor(page))!.part!.place.position;
+  await field('Pivot X', '-80');
+  const now = (await editor(page))!.part!.place.position;
+  expect(now[0]).toBeCloseTo(was[0] - 80, 6);
+  expect(await steps(page)).toContain('Part pivot');
+
+  // The box keyed at frame 1 and, moved, at frame 13.
+  await page.getByRole('list', { name: 'Parts' }).getByRole('button', { name: 'box', exact: true }).click();
+  await bar.getByRole('button', { name: 'Key part' }).click();
+  await expect(bar.getByRole('button', { name: 'Keyed at this frame' })).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => window.__pigmentoTest!.setFrame(12));
+  await field('X', '100');
+  expect((await editor(page))!.part!.keyed).toBe(true);
+  await page.evaluate(() => window.__pigmentoTest!.setFrame(6));
+  await expect.poll(async () => (await editor(page))!.part!.place.position[0]).toBeCloseTo(50, 6);
+
+  // Rows under the model in the timeline: the box with its two keys, the blade spinning.
+  await expect(timeline).toContainText('Model 1: box');
+  await expect(timeline).toContainText('Model 1: Box (spins)');
+  await expect(page.locator('.tl-part-row').first().locator('button')).toHaveCount(2);
+
+  // In the picture, the blade turns between frames.
+  await page.keyboard.press('Escape');
+  const look = (f: number) =>
+    page.evaluate((frame) => {
+      const c = window.__pigmentoTest!.exportFrameCanvas(frame);
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4 * 97) sum = (sum * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1000003;
+      return sum;
+    }, f);
+  expect(await look(0)).not.toBe(await look(2));
+});

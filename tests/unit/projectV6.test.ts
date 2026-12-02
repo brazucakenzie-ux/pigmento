@@ -6,7 +6,7 @@ import { AnimationController, type AnimHost } from '@engine/anim/AnimationContro
 import { loadProject, saveProject, versionFor, type PngCodec } from '@engine/io/project';
 import { buildShape, modelFromShape } from '@engine/model/library';
 import { MAX_MODEL_TRIANGLES, type Model } from '@engine/model/model';
-import { addProfilePart } from '@engine/model/editor/partOps';
+import { addProfilePart, keyPart, placePartAt, setPartPivot, setPartSpin } from '@engine/model/editor/partOps';
 
 /** Version 6: 3D models, saved and opened again. */
 
@@ -93,11 +93,13 @@ describe('projects, version 6', () => {
     const wing = addProfilePart(m, { kind: 'extrude', plane: 'zy', outline: [[0, 0], [80, 10], [80, 30], [0, 40]], depth: 6, bevel: 2, bevelSteps: 2 }, CLAY, 'Wing', [0, 0, 0]);
     wing.model = { ...wing.model, parts: wing.model.parts.map((p) => (p.id === wing.id ? { ...p, mirror: true } : p)) };
     const nose = addProfilePart(wing.model, { kind: 'spin', plane: 'xy', outline: [[0, -40], [20, 0], [0, 40]], axis: 'vertical', sides: 9, angle: Math.PI }, CLAY, 'Nose', [10, 0, 0]);
+    nose.model = setPartSpin(setPartPivot(keyPart(placePartAt(keyPart(nose.model, nose.id, 0), nose.id, { position: [40, 5, 0], rotation: [0, 1, 0], scale: [1, 1, 1] }, 12, 12), nose.id, 12), nose.id, [0, 10, 0]), nose.id, { spin: 1.5, tilt: 0, turn: 0 });
     const doc = picture(nose.model);
     const { doc: back } = await reopen(doc);
     expect(back.pieces[0].model).toEqual(doc.pieces[0].model);
     expect(back.pieces[0].model!.parts.at(-1)!.profile).toMatchObject({ kind: 'spin', sides: 9, axis: 'vertical' });
     expect(back.pieces[0].model!.parts.at(-2)!.mirror).toBe(true);
+    expect(back.pieces[0].model!.parts.at(-1)).toMatchObject({ pivot: [0, 10, 0], keys: [{ frame: 0 }, { frame: 12 }], spin: { keys: [{ spin: 1.5 }] } });
   });
 
   it('is only written when there are models', () => {

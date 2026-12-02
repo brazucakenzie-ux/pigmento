@@ -100,8 +100,9 @@ function modelFrame(model: Model, frame: Readonly<Frame>): Frame {
  * Model piece p at a moment: `frame` places its own pixels in 3D (its pose), `space` is the
  * camera, `light` the picture's light, shading as strongly as the piece's Shade.
  */
-export function screenModel(p: Pick<Piece, 'model' | 'shade'>, frame: Readonly<Frame>, space: Space, light: Light | null): ScreenModel {
-  return screenModelAt(p.model!, p.shade, modelFrame(p.model!, frame), space, light);
+export function screenModel(p: Pick<Piece, 'model' | 'shade'>, frame: Readonly<Frame>, space: Space, light: Light | null, posed: Model = p.model!): ScreenModel {
+  // Its origin on the sheet is the model's at rest (moving parts don't shift it); what's drawn is `posed` (the model at the frame).
+  return screenModelAt(posed, p.shade, modelFrame(p.model!, frame), space, light);
 }
 
 /**
@@ -234,8 +235,8 @@ const boxes = new WeakMap<object, Vec3[]>();
  * The corners of the box round a model piece's model on the canvas (as a rectangle round them), for
  * what it covers (redrawing, sorting) and its outline when selected; empty when it's all behind the camera.
  */
-export function modelCorners(p: Piece, frame: Readonly<Frame>, space: Space): Point[] {
-  const model = p.model!;
+export function modelCorners(p: Pick<Piece, 'model'>, frame: Readonly<Frame>, space: Space, posed: Model = p.model!): Point[] {
+  const model = posed;
   let box = boxes.get(model);
   if (!box) {
     const b = modelBounds(model) ?? { min: [0, 0, 0] as Vec3, max: [0, 0, 0] as Vec3 };
@@ -243,7 +244,7 @@ export function modelCorners(p: Piece, frame: Readonly<Frame>, space: Space): Po
     boxes.set(model, box);
   }
   const { cx, cy, f, px, py, pz } = space;
-  const base = modelFrame(model, frame);
+  const base = modelFrame(p.model!, frame);
   const pts: Point[] = [];
   for (const c of box) {
     const W = frameApply(base, c[0], c[1], c[2]);

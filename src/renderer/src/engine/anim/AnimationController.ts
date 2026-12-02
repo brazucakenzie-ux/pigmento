@@ -1,5 +1,5 @@
 import { modelOrigin } from '../model/modelDraw';
-import { MAX_MODEL_TRIANGLES, MAX_PICTURE_TRIANGLES, modelSheet, modelTriangles, type Model } from '../model/model';
+import { MAX_MODEL_TRIANGLES, MAX_PICTURE_TRIANGLES, modelSheet, modelTriangles, partMoves, type Model } from '../model/model';
 import type { Point, Rect } from '../core/geometry';
 import type { PaintDocument, RasterLayer } from '../doc/Document';
 import { Surface } from '../raster/Surface';
@@ -62,6 +62,14 @@ export interface AnimHost {
 /** How strongly a new model is shaded by the light (its faces' tones are what make it read as 3D). */
 export const MODEL_SHADE = 0.6;
 
+/** A model's part that moves (keys or spin): a row under its model in the timeline. */
+export interface MovingPartInfo {
+  id: string;
+  name: string;
+  keys: { frame: number; easing: Easing }[];
+  spins: boolean;
+}
+
 export interface PieceInfo {
   id: string;
   name: string;
@@ -82,6 +90,8 @@ export interface PieceInfo {
   drawingLoop: CelLoop | null;
   /** A 3D model, not a sheet. */
   model: boolean;
+  /** Its parts that move (a model's), each a row under it in the timeline. */
+  parts: MovingPartInfo[];
 }
 
 export interface AnimationInfo {
@@ -388,6 +398,7 @@ export class AnimationController {
         drawings: p.drawings && p.drawings.map((c) => c.start),
         drawingLoop: p.drawingLoop && { ...p.drawingLoop },
         model: p.model !== null,
+        parts: p.model ? p.model.parts.filter(partMoves).map((q) => ({ id: q.id, name: q.name, keys: (q.keys ?? []).map((k) => ({ frame: k.frame, easing: k.easing })), spins: (q.spin?.keys.length ?? 0) > 0 })) : [],
       })),
       paintOnPiece: this.paintOn,
       camera: { ...this.doc.camera },

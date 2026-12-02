@@ -11,7 +11,7 @@ import { Popover } from '../components/Popover';
 import { toHex6, type RGBA } from '@engine/core/color';
 import { MenuItem } from '../components/Menu';
 import { engine } from '../state/engine';
-import { useUi } from '../state/store';
+import { updateSettings, useUi } from '../state/store';
 import { ActionButton, MenuButton, RibbonGroup } from './RibbonButton';
 
 /**
@@ -62,6 +62,7 @@ export function ModelTab() {
         <ActionButton id="model.viewTop" />
         <ActionButton id="model.viewPerspective" />
         <ActionButton id="model.frame" />
+        <ActionButton id="timeline" />
       </RibbonGroup>
     </>
   );
@@ -195,6 +196,40 @@ export function ModelEditorFields() {
   );
 }
 
+/** The timeline showing (a part that moves has a row in it). */
+function showTimeline(): void {
+  const anim = useUi.getState().settings.anim;
+  if (!anim.timeline) updateSettings({ anim: { ...anim, timeline: true } });
+}
+
+/** A part's spin: its speeds (turns a second) round its own axes, in a popover. */
+function SpinField({ part }: { part: ModelEditorPart }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const s = part.spin;
+  const spinning = s.spin !== 0 || s.tilt !== 0 || s.turn !== 0;
+  const set = (key: 'spin' | 'tilt' | 'turn', v: number) => engine.modelEditor?.spinPart(part.id, { ...s, [key]: v }) && showTimeline();
+  return (
+    <span className="opt">
+      <button ref={ref} type="button" className="btn opt-pop-btn" aria-pressed={spinning} aria-expanded={open} data-tip={t('model.spinTip')} onClick={() => setOpen((o) => !o)}>
+        <Icon name="rotate-cw" size={14} />
+        {t('model.spin')}
+      </button>
+      <Popover anchor={ref} open={open} onClose={() => setOpen(false)} label={t('model.spin')} className="opt-popover">
+        <div className="model-spin">
+          {(['spin', 'tilt', 'turn'] as const).map((k) => (
+            <span className="opt tf-field" key={k}>
+              <span>{t(`model.spin.${k}`)}</span>
+              <NumberField className="num tf-num" value={s[k]} min={-100} max={100} decimals={2} step={0.25} label={t(`model.spin.${k}`)} onChange={(v) => set(k, v)} />
+              <span className="unit">{t('spin.unit')}</span>
+            </span>
+          ))}
+        </div>
+      </Popover>
+    </span>
+  );
+}
+
 /** A colour in the options bar: a swatch that opens the picker in a popover (Use colour 1 there too). */
 function SwatchField({ label, value, onChange }: { label: string; value: RGBA; onChange: (c: RGBA) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -227,12 +262,20 @@ function PartFields({ part }: { part: ModelEditorPart }) {
   const def = part.shape ? modelShape(part.shape.id) : undefined;
   return (
     <>
+      <button type="button" className="icon-btn" aria-pressed={part.keyed} aria-label={t(part.keyed ? 'model.keyedPart' : 'model.keyPart')} data-tip={t(part.keyed ? 'model.keyedPart' : 'model.keyPart')} onClick={() => !part.keyed && engine.modelEditor?.keyPart() && showTimeline()}>
+        <Icon name={part.keyed ? 'keyframe' : 'keyframe-add'} size={16} />
+      </button>
+      <button type="button" className="icon-btn" aria-label={t('model.unkeyPart')} data-tip={t('model.unkeyPart')} disabled={!part.keyed} onClick={() => engine.modelEditor?.unkeyPart()}>
+        <Icon name="keyframe-delete" size={16} />
+      </button>
       {(['x', 'y', 'z'] as const).map((a, i) => field(`p${a}`, `model.pos.${a}` as I18nKey, 'px', place.position[i], -100000, 100000, 1, (v) => set({ position: with3(place.position, i, v) })))}
       {(['tilt', 'turn', 'spin'] as const).map((a, i) => field(`r${a}`, `model.rot.${a}` as I18nKey, '°', place.rotation[i] * DEG, -36000, 36000, 1, (v) => set({ rotation: with3(place.rotation, i, v / DEG) })))}
       {(['x', 'y', 'z'] as const).map((a, i) => field(`s${a}`, `model.scale.${a}` as I18nKey, '%', place.scale[i] * 100, -100000, 100000, 1, (v) => set({ scale: with3(place.scale, i, Math.abs(v) < 1 ? (v < 0 ? -0.01 : 0.01) : v / 100) })))}
       {def && part.shape
         ? def.params.map((p) => field(`k${p.key}`, p.labelKey, p.unit ?? '', part.shape!.params[p.key], p.min, p.max, 0, (v) => engine.modelEditor?.reshape(part.id, { [p.key]: Math.round(v) })))
         : null}
+      {(['x', 'y', 'z'] as const).map((a, i) => field(`v${a}`, `model.pivot.${a}` as I18nKey, 'px', part.pivot[i], -100000, 100000, 1, (v) => engine.modelEditor?.setPivot(part.id, with3(part.pivot, i, v))))}
+      <SpinField part={part} />
       <SwatchField label={t('model.color')} value={part.color} onChange={(c) => engine.modelEditor?.setColor(c)} />
       {part.profile ? <ProfileSettings settings={part.profile} onChange={(change) => engine.modelEditor?.reprofile(part.id, change)} /> : null}
     </>
