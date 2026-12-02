@@ -91,6 +91,7 @@ export function bindEngine(settings: Settings): void {
   engine.on('guides', (guides) => useUi.setState({ guides }));
   engine.on('reference', (reference) => useUi.setState({ reference }));
   engine.on('animation', (animation) => useUi.setState({ animation }));
+  engine.on('modelEditor', (modelEditor) => useUi.setState({ modelEditor }));
   engine.on('symmetry', (symmetry) => {
     useUi.setState({ symmetry });
     // Mode and segments are remembered; the centre belongs to the image.

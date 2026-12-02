@@ -20,52 +20,25 @@ const PREVIEW_SPEED = 0.8;
 /** A new model's colour: light enough for its faces' shading to show. */
 const CLAY: RGBA = { r: 188, g: 196, b: 214, a: 255 };
 
-const sameColor = (a: RGBA, b: RGBA) => a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
-
 /**
  * Model maker: a 3D shape from the library, with its sizes, sides, colour and ink, made a model
  * in the middle of the picture on the active layer, turned a little so it shows in 3D (one undo
- * step). Given a model piece, it edits that model instead (one undo step), its place and moves
- * kept. A preview shows the model turning (still, with reduced motion).
+ * step). A preview shows the model turning (still, with reduced motion). Models are changed
+ * afterwards in the model editor.
  */
-export function ModelDialog({ piece }: { piece?: string }) {
+export function ModelDialog() {
   const primary = useUi((s) => s.colors.primary);
-  // The model being edited, as it was when the dialog opened.
-  const [editing] = useState<Model | null>(() => (piece ? (engine.anim.piece(piece)?.model ?? null) : null));
-  const part = editing && editing.parts.length === 1 ? editing.parts[0] : null;
-  // Its shape and colour can be set again while it's one part made from the library.
-  const reshapable = !editing || !!part?.shape;
-  const [shape, setShape] = useState<ModelShapeId>(part?.shape?.id ?? 'box');
-  const [values, setValues] = useState<Record<string, number>>(() => ({ ...(part?.shape?.params ?? {}) }));
-  const [color, setColor] = useState<RGBA>(() => (part ? { ...part.color } : { ...CLAY }));
-  const [look, setLook] = useState<ModelLook>(() => ({ ...(editing?.look ?? DEFAULT_LOOK) }));
+  const [shape, setShape] = useState<ModelShapeId>('box');
+  const [values, setValues] = useState<Record<string, number>>({});
+  const [color, setColor] = useState<RGBA>(() => ({ ...CLAY }));
+  const [look, setLook] = useState<ModelLook>(() => ({ ...DEFAULT_LOOK }));
   const def = modelShape(shape)!;
   const params = shapeParams(def, values);
   const paramsKey = JSON.stringify(params);
-
-  // The model as the dialog has it now (the edited one keeps its mesh while its shape is unchanged).
-  const model = useMemo((): Model | null => {
-    if (editing && !part) return { parts: editing.parts, look };
-    if (editing && part && !part.shape) return { parts: [{ ...part, color }], look };
-    const made = modelFromShape(shape, JSON.parse(paramsKey) as Record<string, number>, color, t(def.labelKey));
-    if (!part) return { ...made, look };
-    const same = part.shape?.id === shape && JSON.stringify(part.shape.params) === paramsKey;
-    const p = made.parts[0];
-    return { parts: [{ ...part, color, mesh: same ? part.mesh : p.mesh, shape: p.shape, name: same ? part.name : p.name }], look };
-  }, [editing, part, shape, paramsKey, color, look, def]);
+  const model = useMemo((): Model => ({ ...modelFromShape(shape, JSON.parse(paramsKey) as Record<string, number>, color, t(def.labelKey)), look }), [shape, paramsKey, color, look, def]);
 
   const ok = () => {
     closeDialog();
-    if (!model) return;
-    if (piece && editing) {
-      const unchanged =
-        (!part || (sameColor(part.color, color) && (!part.shape || (part.shape.id === shape && JSON.stringify(part.shape.params) === paramsKey)))) &&
-        look.outline === editing.look.outline &&
-        look.outlineWidth === editing.look.outlineWidth &&
-        sameColor(look.outlineColor, editing.look.outlineColor);
-      if (!unchanged) engine.anim.setModel(piece, model);
-      return;
-    }
     if (!engine.addModel(model)) return;
     // Straight on to turning it, with the timeline showing (as for a new box).
     engine.setTool('plane');
@@ -73,18 +46,10 @@ export function ModelDialog({ piece }: { piece?: string }) {
     if (!anim.timeline) updateSettings({ anim: { ...anim, timeline: true } });
   };
   return (
-    <Dialog
-      title={t(editing ? 'dialog.model.editTitle' : 'dialog.model.title')}
-      className="model-dialog"
-      onCancel={closeDialog}
-      onSubmit={ok}
-      submitLabel={editing ? undefined : t('dialog.model.make')}
-    >
-      <p className="dialog-note">{t(editing ? 'dialog.model.editNote' : 'dialog.model.note')}</p>
-      {model ? <ModelPreview model={model} /> : null}
-      {reshapable ? (
-        <>
-          <div className="field">
+    <Dialog title={t('dialog.model.title')} className="model-dialog" onCancel={closeDialog} onSubmit={ok} submitLabel={t('dialog.model.make')}>
+      <p className="dialog-note">{t('dialog.model.note')}</p>
+      <ModelPreview model={model} />
+      <div className="field">
             <label htmlFor="model-shape">{t('dialog.model.shape')}</label>
             <select id="model-shape" className="select" value={shape} onChange={(e) => setShape(e.target.value as ModelShapeId)}>
               {MODEL_SHAPES.map((s) => (
@@ -103,16 +68,12 @@ export function ModelDialog({ piece }: { piece?: string }) {
               </div>
             </div>
           ))}
-        </>
-      ) : null}
-      {!editing || part ? (
-        <div className="field">
-          <label>{t('dialog.model.color')}</label>
-          <div className="model-color">
-            <ColorSwatchField value={color} onChange={setColor} label={t('dialog.model.color')} primary={primary} />
-          </div>
+      <div className="field">
+        <label>{t('dialog.model.color')}</label>
+        <div className="model-color">
+          <ColorSwatchField value={color} onChange={setColor} label={t('dialog.model.color')} primary={primary} />
         </div>
-      ) : null}
+      </div>
       <div className="field">
         <span />
         <Checkbox checked={look.outline} label={t('dialog.model.outline')} onChange={(v) => setLook((l) => ({ ...l, outline: v }))} />

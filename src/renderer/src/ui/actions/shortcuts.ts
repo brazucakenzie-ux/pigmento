@@ -12,6 +12,8 @@ export interface ShortcutAction {
   /** Tools may share a letter: pressing it again moves to the next one. */
   tool: boolean;
   defaults: readonly string[];
+  /** Where its keys work: everywhere but the model editor, or only in it (so the two never clash). */
+  scope?: 'editor';
 }
 
 /** Keys that keep their meaning everywhere (moving focus, cancelling, confirming, menus). */
@@ -34,7 +36,9 @@ export function effectiveShortcuts(a: ShortcutAction, overrides: ShortcutOverrid
 
 /** The other actions that already answer to `combo`. */
 export function shortcutOwners(actions: readonly ShortcutAction[], overrides: ShortcutOverrides, combo: string, except?: string): ShortcutAction[] {
-  return actions.filter((a) => a.id !== except && effectiveShortcuts(a, overrides).includes(combo));
+  // Keys in the model editor and outside it never clash.
+  const scope = except === undefined ? undefined : actions.find((a) => a.id === except)?.scope;
+  return actions.filter((a) => a.id !== except && (except === undefined || a.scope === scope) && effectiveShortcuts(a, overrides).includes(combo));
 }
 
 /** Store `list` for action `a`, dropping the override when it is the default again. */

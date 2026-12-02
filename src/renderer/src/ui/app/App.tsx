@@ -122,7 +122,7 @@ function DialogHost() {
     case 'box':
       return <BoxDialog />;
     case 'model':
-      return <ModelDialog piece={d.piece} />;
+      return <ModelDialog />;
     case 'drawOn':
       return <DrawOnDialog mode={d.mode} />;
     case 'properties':

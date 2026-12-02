@@ -570,10 +570,7 @@ export class PlaneRenderer {
       }
     };
     for (let k = 0; k < nTri; k++) put(sm.tris, k, k, sm.colors.subarray(k * 4, k * 4 + 4));
-    if (sm.ink) {
-      const ink = [sm.inkColor.r, sm.inkColor.g, sm.inkColor.b, sm.inkColor.a];
-      for (let k = 0; k < nInk; k++) put(sm.ink, k, nTri + k, ink);
-    }
+    if (sm.ink) for (let k = 0; k < nInk; k++) put(sm.ink, k, nTri + k, sm.inkColors.subarray(k * 4, k * 4 + 4));
     const where = sm.bounds ? rectIntersect(area, sm.bounds) : null;
     if (!where) return true;
     const corners = [

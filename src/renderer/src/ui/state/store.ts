@@ -11,6 +11,7 @@ import type { PathInfo } from '@engine/live/ShapeObject';
 import type { Symmetry } from '@engine/brush/symmetry';
 import type { ReferenceInfo } from '@engine/tools/Tool';
 import type { AnimationInfo } from '@engine/anim/AnimationController';
+import type { ModelEditorInfo } from '@engine/model/editor/ModelEditor';
 import type { SelectionModify } from '@engine/doc/Selection';
 import type { LayersInfo } from '@engine/doc/LayerController';
 import type { LiveKind } from '@engine/live/LiveObject';
@@ -26,7 +27,7 @@ export type DialogState =
   | { kind: 'canvasSize' }
   | { kind: 'rotate' }
   | { kind: 'box' }
-  | { kind: 'model'; piece?: string }
+  | { kind: 'model' }
   | { kind: 'drawOn'; mode: 'drawOn' | 'eraseBehind' }
   | { kind: 'properties' }
   | { kind: 'editColors'; target: 'primary' | 'secondary' }
@@ -115,6 +116,10 @@ export interface UiState {
   reference: ReferenceInfo | null;
   /** Pieces, keyframes, the timeline and the frame shown. */
   animation: AnimationInfo;
+  /** The model editor, while it's open. */
+  modelEditor: ModelEditorInfo | null;
+  /** The part whose name is being typed in the parts list. */
+  partRename: string | null;
   /** Bumped when personal brushes change (pickers re-read the library). */
   brushLibrary: number;
   patterns: PatternInfo[];
@@ -159,6 +164,8 @@ export const useUi = create<UiState>(() => ({
   shapeLibrary: 0,
   symmetry: { mode: 'off', segments: 6, center: null },
   reference: null,
+  modelEditor: null,
+  partRename: null,
   animation: { fps: 12, length: 24, loop: 'loop', frame: 0, pieces: [], selectedId: null, current: null, playing: false, cels: {}, celLoops: {}, paintOnPiece: false, camera: { x: 0, y: 0, strength: 50 }, light: { angle: -30, height: 45 }, cameraSelected: false, cameraKeys: [], cameraMove: null, shapes: [] },
   brushLibrary: 0,
   patterns: [],

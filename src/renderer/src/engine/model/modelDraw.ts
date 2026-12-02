@@ -4,7 +4,7 @@ import { frameApply, frameChain, type Frame } from '../anim/frames';
 import type { Piece } from '../anim/piece';
 import { NEAR, rotation, shadeFor, type Light, type Space, type Vec3 } from '../anim/space';
 import { triangulateFace, type Mesh } from './mesh';
-import { modelBounds, modelSheet, partFrames, type Model } from './model';
+import { modelBounds, modelSheet, partInstances, type Model, type Part } from './model';
 
 /**
  * A model piece as the camera sees it at one moment: its faces cut into triangles, each corner
@@ -19,9 +19,12 @@ export interface ScreenModel {
   readonly tris: Float32Array;
   /** Each triangle's colour (straight RGBA, 4 a triangle). */
   readonly colors: Uint8ClampedArray;
+  /** Which part (its place in the model's list) each triangle is of. */
+  readonly triParts: Uint16Array;
   /** The ink outline as triangles in the same form, pulled a hair towards the camera so it sits on its faces; null when off. */
   readonly ink: Float32Array | null;
-  readonly inkColor: RGBA;
+  /** Each ink triangle's colour (straight RGBA, 4 a triangle). */
+  readonly inkColors: Uint8ClampedArray;
   /** The canvas box it covers (rounded out, plus a pixel), or null when nothing is in front of the camera. */
   readonly bounds: Rect | null;
   /** Its nearest and furthest corners' distances. */
@@ -33,6 +36,17 @@ export interface ScreenModel {
 const CREASE = (30 * Math.PI) / 180;
 /** How far ink is pulled towards the camera, as a share of its distance. */
 const INK_PULL = 0.002;
+/** Seen straight on (no perspective): how far everything is put in front of the camera, and how far ink is pulled towards it. */
+const ORTHO_DEPTH = 1e5;
+const ORTHO_PULL = 2;
+
+/** How a model is seen beyond the camera and the light (the model editor's views). */
+export interface ModelViewOptions {
+  /** Seen straight on, without perspective: x and y as they are, z only for what's in front. */
+  ortho?: boolean;
+  /** A part's ink instead of the model's own (the editor's selection), or null for the model's own. */
+  inkFor?: (part: Part) => { color: RGBA; width: number } | null;
+}
 
 const triangles = new WeakMap<Mesh, [number, number, number][][]>();
 
@@ -86,19 +100,25 @@ function modelFrame(model: Model, frame: Readonly<Frame>): Frame {
  * Model piece p at a moment: `frame` places its own pixels in 3D (its pose), `space` is the
  * camera, `light` the picture's light, shading as strongly as the piece's Shade.
  */
-export function screenModel(p: Pick<Piece, 'model' | 'shade'>, frame: Readonly<Frame>, space: Space, light: Light | null): ScreenModel {
-  return screenOf(p.model!, p.shade, modelFrame(p.model!, frame), space, light);
+export function screenModel(p: Pick<Piece, 'model' | 'shade'>, frame: Readonly<Frame>, space: Space, light: Light | null, posed: Model = p.model!): ScreenModel {
+  // Its origin on the sheet is the model's at rest (moving parts don't shift it); what's drawn is `posed` (the model at the frame).
+  return screenModelAt(posed, p.shade, modelFrame(p.model!, frame), space, light);
 }
 
-/** A model whose own points `base` places in 3D, as `space` sees it. */
-function screenOf(model: Model, shade: number, base: Readonly<Frame>, space: Space, light: Light | null): ScreenModel {
+/**
+ * A model whose own points `base` places in 3D, as `space` sees it (with `light`, shading as
+ * strongly as `shade`; without, only where its triangles are, for hit tests).
+ */
+export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>, space: Space, light: Light | null, opts: ModelViewOptions = {}): ScreenModel {
   const { cx, cy, f, px, py, pz } = space;
-  const near = f * NEAR;
+  const ortho = opts.ortho === true;
+  const near = ortho ? 0 : f * NEAR;
   const eye: Vec3 = [cx + px, cy + py, pz - f];
-  const frames = partFrames(model);
   const tris: number[] = [];
   const colors: number[] = [];
+  const triParts: number[] = [];
   const ink: number[] = [];
+  const inkColors: number[] = [];
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -113,14 +133,18 @@ function screenOf(model: Model, shade: number, base: Readonly<Frame>, space: Spa
     zMin = Math.min(zMin, z);
     zMax = Math.max(zMax, z);
   };
-  const { outlineColor, outlineWidth } = model.look;
-  // Without a light, only where the triangles are (hit tests): no colours, no ink.
-  const outline = model.look.outline && light !== null;
-  for (const part of model.parts) {
-    const F = frameChain(base, frames.get(part.id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
+  const own = model.look.outline ? { color: model.look.outlineColor, width: model.look.outlineWidth } : null;
+  // A mirrored part's copy is its own triangles again, as part of the same part.
+  partInstances(model).forEach(({ part, index: partIndex, frame }) => {
+    // Without a light, only where the triangles are (hit tests): no colours, no ink.
+    const inked = light === null ? null : (opts.inkFor?.(part) ?? own);
+    const outline = inked !== null;
+    const F = frameChain(base, frame);
     const world = part.mesh.points.map((q) => frameApply(F, q[0], q[1], q[2]));
-    // On the canvas: the camera sees x and y shrunk by its distance (null behind the near plane).
+    // On the canvas: the camera sees x and y shrunk by its distance (null behind the near plane);
+    // straight on, x and y as they are.
     const screen = world.map((W) => {
+      if (ortho) return { x: W[0], y: W[1], z: W[2] + ORTHO_DEPTH };
       const z = W[2] + f - pz;
       return z > near ? { x: cx + (f * (W[0] - cx - px)) / z, y: cy + (f * (W[1] - cy - py)) / z, z } : null;
     });
@@ -131,7 +155,8 @@ function screenOf(model: Model, shade: number, base: Readonly<Frame>, space: Spa
       const pts = face.v.map((i) => world[i]);
       const n = normalOf(pts);
       const c: Vec3 = [0, 1, 2].map((k) => pts.reduce((s, q) => s + q[k], 0) / pts.length) as Vec3;
-      const facing = n[0] * (eye[0] - c[0]) + n[1] * (eye[1] - c[1]) + n[2] * (eye[2] - c[2]) > 0;
+      // Straight on, the camera looks along z from in front.
+      const facing = ortho ? n[2] < 0 : n[0] * (eye[0] - c[0]) + n[1] * (eye[1] - c[1]) + n[2] * (eye[2] - c[2]) > 0;
       // The side the camera sees, lit as a sheet's front would be.
       const seen: Vec3 = facing ? n : [-n[0], -n[1], -n[2]];
       const tone = light ? shadeFor([-seen[0], -seen[1], -seen[2]], true, light, shade) : 1;
@@ -143,6 +168,7 @@ function screenOf(model: Model, shade: number, base: Readonly<Frame>, space: Spa
         if (!sa || !sb || !sc) continue;
         tris.push(sa.x, sa.y, sa.z, sb.x, sb.y, sb.z, sc.x, sc.y, sc.z);
         colors.push(col.r * tone, col.g * tone, col.b * tone, col.a);
+        triParts.push(partIndex);
         take(sa.x, sa.y, sa.z);
         take(sb.x, sb.y, sb.z);
         take(sc.x, sc.y, sc.z);
@@ -158,8 +184,9 @@ function screenOf(model: Model, shade: number, base: Readonly<Frame>, space: Spa
         edges.set(key, e);
       }
     });
-    if (!outline) continue;
-    const half = outlineWidth / 2;
+    if (!inked) return;
+    const half = inked.width / 2;
+    const ic = inked.color;
     for (const e of edges.values()) {
       const open = e.n.length === 1;
       const silhouette = e.facing.length === 2 && e.facing[0] !== e.facing[1];
@@ -176,8 +203,8 @@ function screenOf(model: Model, shade: number, base: Readonly<Frame>, space: Spa
       // A band along the edge, its ends squared off past the corners so lines meet without gaps.
       const ux = (dx / len) * half;
       const uy = (dy / len) * half;
-      const za = sa.z * (1 - INK_PULL);
-      const zb = sb.z * (1 - INK_PULL);
+      const za = ortho ? sa.z - ORTHO_PULL : sa.z * (1 - INK_PULL);
+      const zb = ortho ? sb.z - ORTHO_PULL : sb.z * (1 - INK_PULL);
       const q = [
         [sa.x - ux - uy, sa.y - uy + ux, za],
         [sa.x - ux + uy, sa.y - uy - ux, za],
@@ -185,15 +212,17 @@ function screenOf(model: Model, shade: number, base: Readonly<Frame>, space: Spa
         [sb.x + ux - uy, sb.y + uy + ux, zb],
       ];
       ink.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+      inkColors.push(ic.r, ic.g, ic.b, ic.a, ic.r, ic.g, ic.b, ic.a);
       for (const c of q) take(c[0], c[1], c[2]);
     }
-  }
+  });
   const bounds = tris.length || ink.length ? { x: Math.floor(x0) - 1, y: Math.floor(y0) - 1, w: Math.ceil(x1) + 1 - (Math.floor(x0) - 1), h: Math.ceil(y1) + 1 - (Math.floor(y0) - 1) } : null;
   return {
     tris: new Float32Array(tris),
     colors: new Uint8ClampedArray(colors),
+    triParts: new Uint16Array(triParts),
     ink: ink.length ? new Float32Array(ink) : null,
-    inkColor: outlineColor,
+    inkColors: new Uint8ClampedArray(inkColors),
     bounds,
     near: Number.isFinite(zMin) ? zMin : near,
     far: Number.isFinite(zMax) ? zMax : near * 2,
@@ -206,8 +235,8 @@ const boxes = new WeakMap<object, Vec3[]>();
  * The corners of the box round a model piece's model on the canvas (as a rectangle round them), for
  * what it covers (redrawing, sorting) and its outline when selected; empty when it's all behind the camera.
  */
-export function modelCorners(p: Piece, frame: Readonly<Frame>, space: Space): Point[] {
-  const model = p.model!;
+export function modelCorners(p: Pick<Piece, 'model'>, frame: Readonly<Frame>, space: Space, posed: Model = p.model!): Point[] {
+  const model = posed;
   let box = boxes.get(model);
   if (!box) {
     const b = modelBounds(model) ?? { min: [0, 0, 0] as Vec3, max: [0, 0, 0] as Vec3 };
@@ -215,7 +244,7 @@ export function modelCorners(p: Piece, frame: Readonly<Frame>, space: Space): Po
     boxes.set(model, box);
   }
   const { cx, cy, f, px, py, pz } = space;
-  const base = modelFrame(model, frame);
+  const base = modelFrame(p.model!, frame);
   const pts: Point[] = [];
   for (const c of box) {
     const W = frameApply(base, c[0], c[1], c[2]);
@@ -283,11 +312,33 @@ export function rasterizeModel(sm: ScreenModel, area: Rect): { x: number; y: num
   const out = new Uint8ClampedArray(w * h * 4);
   const depth = new Float32Array(w * h);
   fill(sm.tris, (k) => sm.colors.subarray(k * 4, k * 4 + 4), r, out, depth);
-  if (sm.ink) {
-    const ink = [sm.inkColor.r, sm.inkColor.g, sm.inkColor.b, sm.inkColor.a];
-    fill(sm.ink, () => ink, r, out, depth);
-  }
+  if (sm.ink) fill(sm.ink, (k) => sm.inkColors.subarray(k * 4, k * 4 + 4), r, out, depth);
   return { x, y, w, h, data: out };
+}
+
+/** The part (its place in the model's list) nearest the camera at canvas point p, or -1 where the model doesn't show. */
+export function modelPick(sm: ScreenModel, p: Point): number {
+  const b = sm.bounds;
+  if (!b || p.x < b.x || p.y < b.y || p.x > b.x + b.w || p.y > b.y + b.h) return -1;
+  const t = sm.tris;
+  let best = -1;
+  let nearest = -Infinity;
+  for (let i = 0, k = 0; i < t.length; i += 9, k++) {
+    const area = orient(t, i);
+    if (Math.abs(area) < 1e-12) continue;
+    const s = area > 0 ? 1 : -1;
+    const w0 = s * ((t[i + 3] - p.x) * (t[i + 7] - p.y) - (t[i + 4] - p.y) * (t[i + 6] - p.x));
+    const w1 = s * ((t[i + 6] - p.x) * (t[i + 1] - p.y) - (t[i + 7] - p.y) * (t[i] - p.x));
+    const w2 = s * ((t[i] - p.x) * (t[i + 4] - p.y) - (t[i + 1] - p.y) * (t[i + 3] - p.x));
+    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+    // Nearest by 1/z, as the rasterizer.
+    const inv = (w0 / t[i + 2] + w1 / t[i + 5] + w2 / t[i + 8]) / (w0 + w1 + w2);
+    if (inv > nearest) {
+      nearest = inv;
+      best = sm.triParts[k];
+    }
+  }
+  return best;
 }
 
 /** The model shows at canvas point p (one of its triangles covers it). */
@@ -321,7 +372,7 @@ export function modelPreview(model: Model, w: number, h: number, tilt: number, t
   const frame = [...row(0, w / 2), ...row(1, h / 2), ...row(2, 0)] as Frame;
   const scaled: Model = { parts: model.parts, look: { ...model.look, outlineWidth: Math.max(0.75, model.look.outlineWidth * s) } };
   const space: Space = { cx: w / 2, cy: h / 2, f: 4 * Math.max(w, h), px: 0, py: 0, pz: 0 };
-  const img = rasterizeModel(screenOf(scaled, shade, frame, space, light), { x: 0, y: 0, w, h });
+  const img = rasterizeModel(screenModelAt(scaled, shade, frame, space, light), { x: 0, y: 0, w, h });
   for (let y = 0; y < img.h; y++) out.set(img.data.subarray(y * img.w * 4, (y + 1) * img.w * 4), ((img.y + y) * w + img.x) * 4);
   return out;
 }

@@ -4,6 +4,11 @@ import type { Vec3 } from '../anim/space';
 import { meshProblem, type Face, type Mesh } from '../model/mesh';
 import { MAX_MODEL_TRIANGLES, MAX_PARTS, modelTriangles, newPartId, type Model, type Part } from '../model/model';
 import { MODEL_SHAPES, modelShape, shapeParams, type ModelShapeId } from '../model/library';
+import { cleanProfile, PROFILE_LIMITS, type PartProfile } from '../model/profile';
+import { EASINGS, type Easing } from '../anim/interpolate';
+import { cleanSpin, MAX_SPIN_KEYS } from '../anim/spin';
+import { MAX_FRAMES } from '../anim/timeline';
+import { MAX_KEYFRAMES } from '../anim/piece';
 
 /**
  * A 3D model in a `.pigm` file (version 6; see docs/project-format.md): its parts, each a mesh
@@ -21,17 +26,42 @@ const Hex8 = z.string().regex(/^#[0-9a-f]{8}$/i);
 const Vec3Json = z.tuple([num, num, num]);
 const Index = z.number().int().min(0).max(MAX_PART_POINTS - 1);
 
+const Plane = z.enum(['xy', 'zy', 'xz']);
+const OutlineJson = z.array(num).min(2).max(2 * PROFILE_LIMITS.points);
+/** The outline (extruded or spun) and settings that made a part's mesh. */
+const ProfileJson = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('extrude'), plane: Plane, outline: OutlineJson, depth: num, bevel: num, bevelSteps: num }),
+  z.object({ kind: z.literal('spin'), plane: Plane, outline: OutlineJson, axis: z.enum(['vertical', 'horizontal']), sides: num, angle: num }),
+]);
+
+const PlaceJson = z.object({ position: Vec3Json, rotation: Vec3Json, scale: Vec3Json });
+const EasingJson = z.enum(EASINGS as [Easing, ...Easing[]]);
+const Frame = z.number().int().min(0).max(MAX_FRAMES - 1);
+
 const PartJson = z.object({
   id: z.string().min(1).max(100),
   name: z.string().max(200),
   color: Hex8,
-  place: z.object({ position: Vec3Json, rotation: Vec3Json, scale: Vec3Json }),
+  place: PlaceJson,
+  /** The point of its own it turns and scales about (left out: its origin). */
+  pivot: Vec3Json.default([0, 0, 0]),
+  /** Its place keyed over time (left out: none). */
+  keys: z.array(z.object({ frame: Frame, place: PlaceJson, easing: EasingJson })).max(MAX_KEYFRAMES).default([]),
+  /** Turning on and on, as a piece's spin (left out: it doesn't). */
+  spin: z
+    .object({ keys: z.array(z.object({ frame: Frame, spin: num, tilt: num, turn: num, easing: EasingJson })).min(1).max(MAX_SPIN_KEYS) })
+    .nullable()
+    .default(null),
   parent: z.string().min(1).max(100).nullable(),
+  /** Shown again mirrored across the model's middle (left out: no). */
+  mirror: z.boolean().default(false),
   /** The library shape and settings that made its mesh, while it's still just that shape. */
   shape: z
     .object({ id: z.enum(MODEL_SHAPES.map((s) => s.id) as [ModelShapeId, ...ModelShapeId[]]), params: z.record(z.string().max(40), num) })
     .nullable()
     .default(null),
+  /** The outline and settings that made its mesh, while it's still just that profile. */
+  profile: ProfileJson.nullable().default(null),
   points: z.array(num).max(3 * MAX_PART_POINTS),
   faces: z.array(z.array(Index).min(3).max(MAX_FACE_SIDES)).max(MAX_MODEL_TRIANGLES),
   /** Faces with a colour of their own (left out: none), one entry a face. */
@@ -62,7 +92,12 @@ export function modelToJson(m: Model): z.input<typeof ModelJson> {
         color: toHex8(p.color),
         place: { position: [...p.place.position], rotation: [...p.place.rotation], scale: [...p.place.scale] },
         parent: p.parent,
+        ...(p.mirror ? { mirror: true } : {}),
+        ...(p.pivot && p.pivot.some((v) => v !== 0) ? { pivot: [...p.pivot] as [number, number, number] } : {}),
+        ...(p.keys?.length ? { keys: p.keys.map((k) => ({ frame: k.frame, place: { position: [...k.place.position], rotation: [...k.place.rotation], scale: [...k.place.scale] }, easing: k.easing })) } : {}),
+        ...(p.spin?.keys.length ? { spin: { keys: p.spin.keys.map((k) => ({ ...k })) } } : {}),
         shape: p.shape ? { id: p.shape.id, params: { ...p.shape.params } } : null,
+        profile: p.profile ? profileToJson(p.profile) : null,
         points: p.mesh.points.flat(),
         faces: p.mesh.faces.map((f) => [...f.v]),
         ...(colored ? { faceColors: p.mesh.faces.map((f) => (f.color ? toHex8(f.color) : null)) } : {}),
@@ -71,6 +106,18 @@ export function modelToJson(m: Model): z.input<typeof ModelJson> {
     }),
     look: { outline: m.look.outline, outlineColor: toHex8(m.look.outlineColor), outlineWidth: m.look.outlineWidth },
   };
+}
+
+function profileToJson(p: PartProfile): z.input<typeof ProfileJson> {
+  const outline = p.outline.flatMap(([u, v]) => [u, v]);
+  return p.kind === 'extrude' ? { kind: 'extrude', plane: p.plane, outline, depth: p.depth, bevel: p.bevel, bevelSteps: p.bevelSteps } : { kind: 'spin', plane: p.plane, outline, axis: p.axis, sides: p.sides, angle: p.angle };
+}
+
+/** A profile from a file, its settings brought into range (an odd number of outline values loses the last). */
+function profileFromJson(j: z.infer<typeof ProfileJson>): PartProfile {
+  const outline: [number, number][] = [];
+  for (let i = 0; i + 1 < j.outline.length; i += 2) outline.push([j.outline[i], j.outline[i + 1]]);
+  return cleanProfile(j.kind === 'extrude' ? { ...j, outline } : { ...j, outline });
 }
 
 /** A model read from a file, or what's wrong with it. Duplicate part ids get fresh ones. */
@@ -107,6 +154,12 @@ export function modelFromJson(j: ModelJsonT): { model: Model } | { problem: stri
       place: { position: [...p.place.position], rotation: [...p.place.rotation], scale: [...p.place.scale] },
       parent: p.parent,
       shape: def ? { id: def.id, params: shapeParams(def, p.shape!.params) } : null,
+      ...(p.profile ? { profile: profileFromJson(p.profile) } : {}),
+      ...(p.mirror ? { mirror: true } : {}),
+      ...(p.pivot.some((v) => v !== 0) ? { pivot: [...p.pivot] as Vec3 } : {}),
+      // One key a frame (the last given wins), in order.
+      ...(p.keys.length ? { keys: [...new Map(p.keys.map((k) => [k.frame, { frame: k.frame, place: { position: [...k.place.position] as Vec3, rotation: [...k.place.rotation] as Vec3, scale: [...k.place.scale] as Vec3 }, easing: k.easing }])).values()].sort((a, b) => a.frame - b.frame) } : {}),
+      ...(p.spin ? { spin: cleanSpin({ keys: p.spin.keys.map((k) => ({ ...k })) }) } : {}),
     });
   }
   const outlineColor = color(j.look.outlineColor);

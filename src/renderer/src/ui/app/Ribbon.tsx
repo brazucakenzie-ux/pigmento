@@ -19,6 +19,7 @@ import { brushRegistry } from '@engine/brush/BrushRegistry';
 import { brushTarget } from '../services/brushes';
 import { CameraField, LightFields } from './CameraField';
 import { engine } from '../state/engine';
+import { ModelTab } from './ModelEditorUi';
 
 /** Tabs only Full mode shows. */
 const FULL_ONLY = new Set<RibbonTab>(['shapes', 'brushes', 'effects', 'animate']);
@@ -602,10 +603,12 @@ function ModeToggle() {
 
 export function Ribbon() {
   const simple = useUi((s) => s.settings.ui.mode === 'simple');
+  const editing = useUi((s) => s.modelEditor !== null);
   const tabs = simple ? TABS.filter((tb) => !FULL_ONLY.has(tb.id)) : TABS;
   const current = useUi((s) => s.tab);
   // A tab Simple mode hides falls back to Home.
   const tab = simple && FULL_ONLY.has(current) ? 'home' : current;
+  if (editing) return <ModelRibbon />;
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
     // Arrows with Ctrl/Alt are shortcuts (e.g. turning the view), not tab moves.
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -644,6 +647,27 @@ export function Ribbon() {
       </div>
       <div className="ribbon-panel" id="ribbon-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'home' ? <HomeTab /> : tab === 'shapes' ? <ShapesTab /> : tab === 'brushes' ? <BrushesTab /> : tab === 'effects' ? <EffectsTab /> : tab === 'animate' ? <AnimateTab /> : tab === 'image' ? <ImageTab /> : <ViewTab />}
+      </div>
+    </div>
+  );
+}
+
+/** The ribbon while the model editor is open: its one tab. */
+function ModelRibbon() {
+  return (
+    <div className="ribbon" aria-label={t('a11y.ribbon')}>
+      <div className="ribbon-tabs">
+        <FileMenu />
+        <div className="ribbon-tablist" role="tablist" aria-label={t('a11y.ribbon')}>
+          <button id="tab-model" type="button" role="tab" className="ribbon-tab" aria-selected aria-controls="ribbon-panel" tabIndex={0}>
+            {t('tab.model')}
+          </button>
+        </div>
+        <span className="spacer" />
+        <HelpMenu />
+      </div>
+      <div className="ribbon-panel" id="ribbon-panel" role="tabpanel" aria-labelledby="tab-model">
+        <ModelTab />
       </div>
     </div>
   );

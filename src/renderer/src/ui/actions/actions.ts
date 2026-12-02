@@ -5,7 +5,7 @@ import type { Settings, ThemeMode } from '@shared/settings';
 import type { CelLoop } from '@engine/anim/cels';
 import { toolRegistry } from '@engine/tools/ToolRegistry';
 import { reportEngineError } from '@engine/input/InputController';
-import type { I18nKey } from '../../i18n';
+import { t, type I18nKey } from '../../i18n';
 import { engine, onionOf, viewOptionsOf } from '../state/engine';
 import { openDialog, updateSettings, useUi, type UiState } from '../state/store';
 import * as files from '../services/files';
@@ -17,7 +17,7 @@ import { filterRegistry } from '@engine/filters/FilterRegistry';
 import { THEME_FAMILIES } from '../theme/themes';
 import { toggleAssistants } from '../app/AssistantsUi';
 
-export type ActionGroup = 'file' | 'edit' | 'view' | 'tools' | 'image' | 'colors' | 'animation';
+export type ActionGroup = 'file' | 'edit' | 'view' | 'tools' | 'image' | 'colors' | 'animation' | 'model';
 
 export interface Action {
   id: string;
@@ -34,6 +34,8 @@ export interface Action {
 }
 
 const hasSelection = (s: UiState) => s.selection.bounds !== null;
+/** The model editor is open. */
+const editingModel = (s: UiState) => s.modelEditor !== null;
 /** The active layer holds pixels (frame-by-frame drawings are only for pixel layers). */
 const rasterActive = (s: UiState) => findLayerKind(s.layers.tree, s.layers.activeId) === 'raster';
 /** The brush the brush commands act on is a personal one (the library counter changes with it). */
@@ -257,7 +259,8 @@ const base: Action[] = [
     run: () => openDialog({ kind: 'box' }),
     enabled: rasterActive,
   },
-  { id: 'addModel', labelKey: 'action.addModel', icon: 'cone', group: 'animation', run: () => openDialog({ kind: 'model' }), enabled: rasterActive },
+  // A model goes on the active pixel layer, or on a new one when a shape layer or group is active.
+  { id: 'addModel', labelKey: 'action.addModel', icon: 'cone', group: 'animation', run: () => openDialog({ kind: 'model' }) },
   {
     id: 'motionToShape',
     labelKey: 'action.motionToShape',
@@ -309,6 +312,25 @@ const base: Action[] = [
   { id: 'clearDrawing', labelKey: 'action.clearDrawing', icon: 'eraser', group: 'animation', run: () => void engine.anim.clearDrawing(drawingOwner()), enabled: canDraw },
   { id: 'deleteDrawing', labelKey: 'action.deleteDrawing', icon: 'delete', group: 'animation', run: () => void engine.anim.deleteDrawing(drawingOwner()), enabled: (s) => ownerDrawings(s, drawingOwner(s)).starts !== undefined },
   { id: 'onionSkin', labelKey: 'action.onionSkin', icon: 'layers', group: 'animation', run: () => setOnion({ onion: !useUi.getState().settings.anim.onion }), checked: (s) => s.settings.anim.onion },
+  { id: 'editModel', labelKey: 'action.editModel', icon: 'cone', group: 'animation', run: () => void (engine.anim.selectedId && engine.openModelEditor(engine.anim.selectedId)), enabled: (s) => s.animation.current?.model === true },
+  // The model editor's own (their shortcuts work only while it's open).
+  { id: 'model.done', labelKey: 'action.modelDone', icon: 'check', group: 'model', run: () => engine.closeModelEditor(), enabled: editingModel },
+  { id: 'model.duplicate', labelKey: 'action.modelDuplicate', icon: 'copy', group: 'model', shortcut: ['Ctrl+D'], run: () => void engine.modelEditor?.duplicate(), enabled: (s) => (s.modelEditor?.selected.length ?? 0) > 0 },
+  { id: 'model.delete', labelKey: 'action.modelDelete', icon: 'delete', group: 'model', shortcut: ['Delete'], run: () => void engine.modelEditor?.deleteSelected(), enabled: (s) => (s.modelEditor?.selected.length ?? 0) > 0 },
+  { id: 'model.rename', labelKey: 'action.modelRename', icon: 'pencil', group: 'model', shortcut: ['F2'], run: () => useUi.setState({ partRename: useUi.getState().modelEditor?.selected[0] ?? null }), enabled: (s) => s.modelEditor?.selected.length === 1 },
+  { id: 'model.move', labelKey: 'action.modelMove', icon: 'move-3d', group: 'model', shortcut: ['W'], run: () => engine.modelEditor?.setTool('move'), enabled: editingModel, checked: (s) => s.modelEditor?.tool === 'move' },
+  { id: 'model.turn', labelKey: 'action.modelTurn', icon: 'turn-3d', group: 'model', shortcut: ['E'], run: () => engine.modelEditor?.setTool('turn'), enabled: editingModel, checked: (s) => s.modelEditor?.tool === 'turn' },
+  { id: 'model.scale', labelKey: 'action.modelScale', icon: 'scale-3d', group: 'model', shortcut: ['R'], run: () => engine.modelEditor?.setTool('scale'), enabled: editingModel, checked: (s) => s.modelEditor?.tool === 'scale' },
+  { id: 'model.snap', labelKey: 'action.modelSnap', icon: 'magnet', group: 'model', run: () => engine.modelEditor?.setSnap(!engine.modelEditor.snap), enabled: editingModel, checked: (s) => s.modelEditor?.snap === true },
+  { id: 'model.extrude', labelKey: 'action.modelExtrude', icon: 'extrude', group: 'model', run: () => engine.modelEditor?.startProfile('extrude', t('model.extrudeName')), enabled: (s) => s.modelEditor !== null && s.modelEditor.draft === null, checked: (s) => s.modelEditor?.draft?.kind === 'extrude' },
+  { id: 'model.spin', labelKey: 'action.modelSpin', icon: 'spin-part', group: 'model', run: () => engine.modelEditor?.startProfile('spin', t('model.spinName')), enabled: (s) => s.modelEditor !== null && s.modelEditor.draft === null, checked: (s) => s.modelEditor?.draft?.kind === 'spin' },
+  { id: 'model.mirror', labelKey: 'action.modelMirror', icon: 'mirror', group: 'model', run: () => void engine.modelEditor?.setMirror(!useUi.getState().modelEditor?.mirrored), enabled: (s) => (s.modelEditor?.selected.length ?? 0) > 0, checked: (s) => s.modelEditor?.mirrored === true },
+  { id: 'model.ink', labelKey: 'action.modelInk', icon: 'ink', group: 'model', run: () => void engine.modelEditor?.setLook({ outline: !useUi.getState().modelEditor?.look.outline }), enabled: editingModel, checked: (s) => s.modelEditor?.look.outline === true },
+  { id: 'model.viewFront', labelKey: 'action.modelViewFront', icon: 'view-front', group: 'model', shortcut: ['1'], run: () => engine.modelEditor?.setView('front'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'front' },
+  { id: 'model.viewSide', labelKey: 'action.modelViewSide', icon: 'view-side', group: 'model', shortcut: ['3'], run: () => engine.modelEditor?.setView('side'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'side' },
+  { id: 'model.viewTop', labelKey: 'action.modelViewTop', icon: 'view-top', group: 'model', shortcut: ['7'], run: () => engine.modelEditor?.setView('top'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'top' },
+  { id: 'model.viewPerspective', labelKey: 'action.modelViewPerspective', icon: 'view-perspective', group: 'model', shortcut: ['5'], run: () => engine.modelEditor?.setView('perspective'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'perspective' },
+  { id: 'model.frame', labelKey: 'action.modelFrame', icon: 'focus', group: 'model', shortcut: ['F'], run: () => engine.modelEditor?.frame(), enabled: editingModel },
   { id: 'animPlay', labelKey: 'action.animPlay', icon: 'play', group: 'animation', shortcut: ['Ctrl+Space'], run: () => engine.anim.togglePlay(), checked: (s) => s.animation.playing },
   { id: 'animFirstFrame', labelKey: 'action.animFirstFrame', icon: 'frame-first', group: 'animation', run: () => engine.anim.setFrame(0) },
   { id: 'animPrevFrame', labelKey: 'action.animPrevFrame', icon: 'frame-prev', group: 'animation', shortcut: ['Comma'], run: () => engine.anim.setFrame(engine.anim.frame - 1) },

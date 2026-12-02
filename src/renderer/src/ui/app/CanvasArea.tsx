@@ -245,7 +245,8 @@ function TextEditor() {
 
 export function CanvasArea() {
   const host = useRef<HTMLDivElement>(null);
-  const rulers = useUi((s) => s.settings.view.rulers);
+  const editing = useUi((s) => s.modelEditor !== null);
+  const rulers = useUi((s) => s.settings.view.rulers) && !editing;
   const [dropping, setDropping] = useState(false);
 
   useEffect(() => {
@@ -269,7 +270,7 @@ export function CanvasArea() {
         className={`canvas-host ${dropping ? 'drop-target' : ''}`}
         data-tour="canvas"
         role="application"
-        aria-label={t('a11y.canvas')}
+        aria-label={t(editing ? 'a11y.modelView' : 'a11y.canvas')}
         tabIndex={-1}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('Files')) {
@@ -289,8 +290,8 @@ export function CanvasArea() {
         <TextEditor />
         <PerfOverlay />
       </div>
-      <Scrollbar axis="x" />
-      <Scrollbar axis="y" />
+      {editing ? <div className="scrollbar h" /> : <Scrollbar axis="x" />}
+      {editing ? <div className="scrollbar v" /> : <Scrollbar axis="y" />}
     </div>
   );
 }

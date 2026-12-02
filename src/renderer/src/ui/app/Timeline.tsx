@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { EASINGS, type Easing } from '@engine/anim/interpolate';
 import type { KeyChange } from '@engine/anim/piece';
 import { LOOP_MODES, MAX_FPS, MAX_FRAMES, MIN_FPS, type LoopMode } from '@engine/anim/timeline';
-import type { PieceInfo, ShapeKeysInfo } from '@engine/anim/AnimationController';
+import type { MovingPartInfo, PieceInfo, ShapeKeysInfo } from '@engine/anim/AnimationController';
 import { celRepeats, type CelLoop } from '@engine/anim/cels';
 import { loopFrame } from '@engine/anim/piece';
 import type { LayerNode } from '@engine/doc/LayerController';
@@ -815,13 +815,15 @@ export function Timeline() {
   // The camera, then each layer and the pieces on it (top first, as the Layers panel stacks them),
   // the pieces linked under one indented beneath it.
   const pieceIndex = new Map(anim.pieces.map((p, i) => [p.id, i]));
-  const rows: ({ kind: 'camera' } | { kind: 'layer'; layer: LayerNode } | { kind: 'piece' | 'spin' | 'drawings'; piece: PieceInfo; index: number; level: number } | { kind: 'shape'; shape: ShapeKeysInfo; name: string })[] = [];
+  const rows: ({ kind: 'camera' } | { kind: 'layer'; layer: LayerNode } | { kind: 'piece' | 'spin' | 'drawings'; piece: PieceInfo; index: number; level: number } | { kind: 'part'; piece: PieceInfo; part: MovingPartInfo; index: number; level: number } | { kind: 'shape'; shape: ShapeKeysInfo; name: string })[] = [];
   // A spinning piece's speeds get a row of their own beneath it.
   const pushPiece = (piece: PieceInfo, level: number) => {
     const index = pieceIndex.get(piece.id)!;
     rows.push({ kind: 'piece', piece, index, level });
     if (piece.drawings) rows.push({ kind: 'drawings', piece, index, level });
     if (piece.spinKeys.length) rows.push({ kind: 'spin', piece, index, level });
+    // A model's parts that move, each with its keys.
+    for (const part of piece.parts) rows.push({ kind: 'part', piece, part, index, level });
   };
   if (anim.pieces.length) rows.push({ kind: 'camera' });
   for (const l of layers) {
@@ -985,6 +987,13 @@ export function Timeline() {
                     <span className="tl-name-text">{t('timeline.pieceDrawings', { piece: pieceLabel(r.piece, r.index) })}</span>
                   </button>
                 </div>
+              ) : r.kind === 'part' ? (
+                <div key={`part-${r.part.id}`} role="listitem" className="tl-name-row tl-piece-name" data-level={r.level + 1} style={{ paddingInlineStart: (r.level + 1) * 12 }}>
+                  <button type="button" className="tl-name" data-tip={t('part.rowTip')} onClick={() => engine.editPart(r.piece.id, r.part.id)}>
+                    <Icon name={r.part.spins ? 'rotate-cw' : 'box'} size={13} />
+                    <span className="tl-name-text">{t(r.part.spins ? 'part.rowSpins' : 'part.row', { piece: pieceLabel(r.piece, r.index), part: r.part.name })}</span>
+                  </button>
+                </div>
               ) : r.kind === 'spin' ? (
                 <div key={`spin-${r.piece.id}`} role="listitem" className="tl-name-row tl-piece-name" data-level={r.level + 1} style={{ paddingInlineStart: (r.level + 1) * 12 }}>
                   <button
@@ -1044,6 +1053,19 @@ export function Timeline() {
                   length={anim.length}
                   frame={anim.frame}
                   active={r.piece.id === anim.selectedId && anim.paintOnPiece}
+                />
+              ) : r.kind === 'part' ? (
+                <KeyRow
+                  key={`part-${r.part.id}`}
+                  name={t('part.row', { piece: pieceLabel(r.piece, r.index), part: r.part.name })}
+                  kind="tl-part-row"
+                  keys={r.part.keys}
+                  selected={false}
+                  frame={anim.frame}
+                  select={() => engine.anim.select(r.piece.id)}
+                  move={(from, to) => engine.movePartKey(r.piece.id, r.part.id, from, to)}
+                  remove={(f) => void engine.removePartKey(r.piece.id, r.part.id, f)}
+                  setEasing={(f, easing) => void engine.setPartKeyEasing(r.piece.id, r.part.id, f, easing)}
                 />
               ) : r.kind === 'spin' ? (
                 <SpinRow key={`spin-${r.piece.id}`} piece={r.piece} name={t('spin.row', { piece: pieceLabel(r.piece, r.index) })} selected={r.piece.id === anim.selectedId} frame={anim.frame} />

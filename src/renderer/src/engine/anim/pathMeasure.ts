@@ -29,8 +29,15 @@ function cubic(a: number, b: number, c: number, d: number, t: number): number {
 
 /** Measure one subpath (null when it has fewer than two anchors). */
 export function measurePath(sub: SubPath): PathMeasure | null {
+  if (sub.anchors.length < 2) return null;
+  const { xs, ys } = flattenSubPath(sub);
+  return fromPolyline(xs, ys, sub.closed);
+}
+
+/** A subpath as a polyline: its anchors, with Bézier segments walked as short straight pieces. */
+export function flattenSubPath(sub: SubPath): { xs: number[]; ys: number[] } {
   const a = sub.anchors;
-  if (a.length < 2) return null;
+  if (!a.length) return { xs: [], ys: [] };
   const xs: number[] = [a[0].x];
   const ys: number[] = [a[0].y];
   for (const [i, j] of segmentsOf(sub)) {
@@ -48,7 +55,7 @@ export function measurePath(sub: SubPath): PathMeasure | null {
       ys.push(cubic(p.y, c1.y, c2.y, q.y, t));
     }
   }
-  return fromPolyline(xs, ys, sub.closed);
+  return { xs, ys };
 }
 
 /** A measure of the polyline through (xs[i], ys[i]); a closed one comes back to its start. */

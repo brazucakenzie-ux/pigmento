@@ -5,6 +5,7 @@ import { Icon } from '../icons/Icon';
 import { engine } from '../state/engine';
 import { updateSettings, useUi } from '../state/store';
 import { LayersPanel } from './LayersPanel';
+import { PartsPanel } from './ModelEditorUi';
 
 export function Section({ id, title, icon, children, grow }: { id: string; title: string; icon: string; children: ReactNode; grow?: boolean }) {
   const collapsed = useUi((s) => s.settings.panels.collapsed[id] === true);
@@ -135,16 +136,19 @@ export function SidePanel() {
   const panels = useUi((s) => s.settings.panels);
   const simple = useUi((s) => s.settings.ui.mode === 'simple');
   const assistantsSeen = useUi((s) => s.assistants.connected.length > 0 || s.assistants.paused || s.assistants.activity.length > 0);
+  const editing = useUi((s) => s.modelEditor !== null);
   const [width, setWidth] = useState(panels.width);
   useEffect(() => setWidth(panels.width), [panels.width]);
-  if (!panels.open) return null;
+  // The model editor's parts list shows even when the panels are put away.
+  if (!panels.open && !editing) return null;
   const showHistory = panels.visible.history !== false;
-  const showNav = panels.visible.navigator !== false;
+  // While editing a model, its parts stand in for the picture's navigator and layers.
+  const showNav = panels.visible.navigator !== false && !editing;
   // Simple mode has no Layers panel (the picture keeps its layers).
-  const showLayers = panels.visible.layers !== false && !simple;
+  const showLayers = panels.visible.layers !== false && !simple && !editing;
   // Assistant activity: while assistants are connected or stopped, or once they've done something.
   const showAssistants = assistantsSeen;
-  if (!showHistory && !showNav && !showLayers && !showAssistants) return null;
+  if (!showHistory && !showNav && !showLayers && !showAssistants && !editing) return null;
 
   const onResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     const startX = e.clientX;
@@ -197,6 +201,11 @@ export function SidePanel() {
           <Icon name="close" size={16} />
         </button>
       </div>
+      {editing ? (
+        <Section id="parts" title={t('panel.parts')} icon="box" grow>
+          <PartsPanel />
+        </Section>
+      ) : null}
       {showNav ? (
         <Section id="navigator" title={t('panel.navigator')} icon="navigator">
           <Navigator />

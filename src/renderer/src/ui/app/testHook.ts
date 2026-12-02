@@ -1,4 +1,5 @@
 import { modelFromShape, type ModelShapeId } from '@engine/model/library';
+import { projectPoint } from '@engine/model/editor/modelCamera';
 import { brushRegistry } from '@engine/brush/BrushRegistry';
 import { brushPreview } from '@engine/brush/preview';
 import { Selection } from '@engine/doc/Selection';
@@ -366,6 +367,29 @@ export function installTestHook(): void {
     addModel: (shape: string, params: Record<string, number> = {}, outline = false) => {
       const m = modelFromShape(shape as ModelShapeId, params, { r: 200, g: 60, b: 60, a: 255 }, shape);
       return engine.addModel(outline ? { ...m, look: { ...m.look, outline: true } } : m);
+    },
+    /** The model editor, while it's open: what it shows and its camera. */
+    modelEditor: () => {
+      const ed = engine.modelEditor;
+      return ed ? { ...ed.info(), camera: { ...ed.camera, target: [...ed.camera.target] as [number, number, number] } } : null;
+    },
+    /** The model editor's gizmo on its view (CSS px): its middle and each axis's tip; null with nothing selected. */
+    editorGizmo: () => {
+      const g = engine.modelEditor?.gizmo();
+      return g ? { centre: { ...g.shape.centre }, tips: g.shape.axes.map((x) => ({ ...x.tip })) } : null;
+    },
+    /** Where a model point shows in the model editor's view (CSS px from the view's top left). */
+    editorPoint: (x: number, y: number, z: number) => {
+      const ed = engine.modelEditor;
+      return ed ? projectPoint(ed.camera, ed.size.w, ed.size.h, [x, y, z]) : null;
+    },
+    /** A pixel of the model editor's view, after a frame (CSS px from its top left). */
+    editorPixel: async (x: number, y: number) => {
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      const c = engine.renderer.viewCanvas;
+      const k = c.width / engine.view.width;
+      const d = c.getContext('2d')!.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data;
+      return { r: d[0], g: d[1], b: d[2], a: d[3] };
     },
     /** A model piece's model: the shape and settings that made it, its colour and ink, its sheet and where its origin is. */
     modelInfo: (id: string) => {

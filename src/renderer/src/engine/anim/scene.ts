@@ -1,3 +1,4 @@
+import { modelAt, type Model } from '../model/model';
 import { modelCorners } from '../model/modelDraw';
 import { boundsOfPoints, type Point, type Rect } from '../core/geometry';
 import { matApplyPoints } from '../core/matrix';
@@ -150,6 +151,11 @@ export class Scene {
     return heading((t) => this.placeAt(p, t), frame, keys[0].frame, keys[keys.length - 1].frame, faceSpan(this.motion.fps));
   }
 
+  /** A model piece's model as it is at the scene's frame (its moving parts where they are then); null for a sheet. */
+  model(p: Piece): Model | null {
+    return p.model ? modelAt(p.model, this.frame, this.motion.fps) : null;
+  }
+
   /** How far a piece's spin has turned it by `frame`, in radians (null: it doesn't spin). */
   spinOf(p: Piece, frame: number): { angle: number; tilt: number; turn: number } | null {
     if (!p.spin) return null;
@@ -250,7 +256,7 @@ export class Scene {
    * the part in front of the camera.
    */
   corners(p: Piece): Point[] {
-    if (p.model) return modelCorners(p, this.pose(p).frame, this.space);
+    if (p.model) return modelCorners(p, this.pose(p).frame, this.space, this.model(p)!);
     const { width: w, height: h } = p.src;
     const pl = this.placement(p);
     if (!pl.affine) return placementOutline(pl, w, h, this.space);

@@ -91,7 +91,7 @@ describe('a model on the canvas', () => {
     const { p, frame } = boxPiece(model);
     const sm = screenModel(p, frame, SPACE, LIGHT);
     expect(sm.ink).not.toBeNull();
-    expect(sm.inkColor).toEqual(INK);
+    expect(Array.from(sm.inkColors.subarray(0, 4))).toEqual([0, 0, 0, 255]);
     const img = rasterizeModel(sm, AREA);
     // The front's right edge is at 400 + 50 · 1000 / 980 ≈ 451: ink a couple of pixels either side.
     expect(pixelOf(img, 451, 300)).toEqual([0, 0, 0, 255]);
