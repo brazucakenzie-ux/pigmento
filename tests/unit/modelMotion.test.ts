@@ -17,7 +17,9 @@ const part = (m: Model) => m.parts[0];
 
 describe('a part’s moves', () => {
   it('eases between its keys, held before the first and after the last', () => {
-    let { m, id } = oneBox();
+    const box = oneBox();
+    const id = box.id;
+    let m = box.m;
     m = keyPart(m, id, 0);
     m = placePartAt(m, id, at(100), 10, 12);
     expect(part(m).keys!.map((k) => k.frame)).toEqual([0, 10]);
@@ -36,7 +38,9 @@ describe('a part’s moves', () => {
   });
 
   it('spins on top of its place, and placing it at a frame takes the spin back out', () => {
-    let { m, id } = oneBox();
+    const box = oneBox();
+    const id = box.id;
+    let m = box.m;
     m = setPartSpin(m, id, { spin: 0, tilt: 0, turn: 0.5 });
     // Half a turn a second at 12 fps: a quarter turn by frame 6.
     expect(partPlaceAt(part(m), 6, 12).rotation[1]).toBeCloseTo(Math.PI / 2, 6);
@@ -49,7 +53,9 @@ describe('a part’s moves', () => {
   });
 
   it('is shown at a frame by modelAt, the same model when nothing moves', () => {
-    let { m, id } = oneBox();
+    const box = oneBox();
+    const id = box.id;
+    let m = box.m;
     expect(modelAt(m, 5, 12)).toBe(m);
     m = keyPart(m, id, 0);
     m = placePartAt(m, id, at(80), 8, 12);
@@ -58,7 +64,9 @@ describe('a part’s moves', () => {
   });
 
   it('moves its pivot without moving: its points stay put, and it turns about the new one', () => {
-    let { m, id } = oneBox();
+    const box = oneBox();
+    const id = box.id;
+    let m = box.m;
     m = { ...m, parts: [{ ...part(m), place: at(10, 0.7) } as Part] };
     const points = (x: Model) => {
       const F = partFrames(x).get(id)!;

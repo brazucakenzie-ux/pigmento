@@ -705,7 +705,15 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
 - [x] 9.9 Profiles: extrude an outline (thickness and bevel) or spin a half-outline (sides and angle), from a shape or pen path on a shape layer, or drawn in the editor (+ unit tests, e2e)
 - [x] 9.10 Mirror, live as you edit, across the model's middle; colours per part; ink outlines on or off (+ e2e)
 - [x] 9.11 Moving parts: a part's pivot, and keyframes and spin for a part (a propeller), shown in the timeline under its model (+ unit tests, e2e)
-- [ ] 9.12 E2e: a low-poly plane built from parts (the body spun, the wings and tail extruded and mirrored) with a spinning propeller, flown along a path and exported as a GIF; `npm run check` green; report
+- [x] 9.12 E2e: a low-poly plane built from parts (the body spun, the wings and tail extruded and mirrored) with a spinning propeller, flown along a path and exported as a GIF; `npm run check` green; report
+- Stop 9B notes: lint, type-check, 775 unit tests and 193 e2e tests pass (21 opt-in skipped). The story test builds the plane through the interface: a body spun from a half-outline clicked out from the side, wings and a tailplane clicked out from above, extruded and mirrored, a fin from the side, and a library box as the propeller spinning three times a second; it flies along a pen path, is saved and opened again with the same frames, and its GIF has it where the picture does on all 24 frames.
+  - The editor never holds its own copy of the model: every change is the piece's model replaced through `setModel`, one undo step each, so undo works the same in the editor and after it, and undoing the model itself leaves the editor. A gizmo drag shows its change as it goes and makes its step when it ends.
+  - Front, Side and Top are truly straight on (no perspective). The grid lies in the plane facing the camera in those views, and on the ground otherwise. The editor's keys (1, 3, 5, 7, F, W, E, R, Ctrl+D, Delete, F2) have a scope of their own, so they never clash with the tools' letters in Settings; saving, undo, the timeline and help keep theirs.
+  - Mirror is per part, across the model's middle (x = 0); the copy is worked out wherever the model is drawn, measured or counted, so it follows every change. Outlines are clicked as straight-sided corners (no curves by dragging); a shape's outline from the picture brings its curves as short straight sides.
+  - Parts remember the library shape or the profile that made them, so sizes, sides, thickness, bevel and spin angle can be changed later; polygon editing (9C) will let go of that.
+  - A part's spin is one speed each way (spin, tilt, turn), not keyed speeds as a piece's can be. Its keys are its whole place (position, turn and scale together).
+  - Model… now works with a shape layer active (the model goes on a new pixel layer), found by the story test.
+  - The 1.4.2 on-demand assistant test failed once more in a full run, this time in its clean-up: Windows refused to delete the test's profile folder while the Pigmento it started was still letting go of it. The clean-up now retries.
 
 **Stop 9C — Polygon editing**
 - [ ] 9.13 Selecting points, edges and faces: click, Shift to add, box select, loops, select all, and X-ray to select through the model (+ unit tests, e2e)

@@ -343,6 +343,7 @@ test('on-demand setting is on by default: MCP connects without opening Pigmento,
     } catch {
       // ignore if already exited
     }
-    rmSync(userData, { recursive: true, force: true });
+    // The Pigmento it started may still be letting go of its files: Windows refuses until it has.
+    rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });

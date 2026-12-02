@@ -259,7 +259,8 @@ const base: Action[] = [
     run: () => openDialog({ kind: 'box' }),
     enabled: rasterActive,
   },
-  { id: 'addModel', labelKey: 'action.addModel', icon: 'cone', group: 'animation', run: () => openDialog({ kind: 'model' }), enabled: rasterActive },
+  // A model goes on the active pixel layer, or on a new one when a shape layer or group is active.
+  { id: 'addModel', labelKey: 'action.addModel', icon: 'cone', group: 'animation', run: () => openDialog({ kind: 'model' }) },
   {
     id: 'motionToShape',
     labelKey: 'action.motionToShape',
