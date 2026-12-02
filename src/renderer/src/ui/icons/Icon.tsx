@@ -160,6 +160,7 @@ import {
   CopyCheck,
   Focus,
   Move3d,
+  Cylinder,
   type LucideIcon,
 } from 'lucide-react';
 import type { JSX } from 'react';
@@ -298,6 +299,8 @@ const LUCIDE: Record<string, LucideIcon> = {
   'move-3d': Move3d,
   'turn-3d': Rotate3d,
   'scale-3d': Scale3d,
+  extrude: Box,
+  'spin-part': Cylinder,
   camera: Video,
   'select-all': Scan,
   fit: Expand,

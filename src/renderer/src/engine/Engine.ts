@@ -1,3 +1,7 @@
+import { followedShape } from './anim/follow';
+import type { Follow } from './anim/piece';
+import { flattenSubPath } from './anim/pathMeasure';
+import { PROFILE_LIMITS } from './model/profile';
 import { ModelEditor, type ModelEditorInfo } from './model/editor/ModelEditor';
 import type { Model } from './model/model';
 import { BLACK, WHITE, colorEquals, parseHex, toCss, type RGBA } from './core/color';
@@ -678,6 +682,21 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     this.renderer.editorView = (ctx, paint) => ed.draw(ctx, paint, { grid: this.overlay.theme.grid, accent: this.overlay.theme.accent }, cssColor(this.overlay.theme.accent));
     this.input?.refreshCursor();
     this.editorChanged();
+    return true;
+  }
+
+  /** The outline of a shape on a shape layer, for the model editor's Extrude or Spin. False if it's gone. */
+  outlineForModel(f: Follow): boolean {
+    const ed = this._modelEditor;
+    const s = followedShape(this.doc, f);
+    const sub = s ? shapeOutline(s)?.subpaths[f.sub] : undefined;
+    if (!ed || !sub) return false;
+    const { xs, ys } = flattenSubPath(sub);
+    // At most PROFILE_LIMITS.points of them, evenly.
+    const step = Math.max(1, Math.ceil(xs.length / PROFILE_LIMITS.points));
+    const pts: [number, number][] = [];
+    for (let i = 0; i < xs.length; i += step) pts.push([xs[i], ys[i]]);
+    ed.useOutline(pts, `${f.layerId}/${f.objectId}/${f.sub}`);
     return true;
   }
 

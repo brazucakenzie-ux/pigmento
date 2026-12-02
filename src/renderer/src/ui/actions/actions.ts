@@ -5,7 +5,7 @@ import type { Settings, ThemeMode } from '@shared/settings';
 import type { CelLoop } from '@engine/anim/cels';
 import { toolRegistry } from '@engine/tools/ToolRegistry';
 import { reportEngineError } from '@engine/input/InputController';
-import type { I18nKey } from '../../i18n';
+import { t, type I18nKey } from '../../i18n';
 import { engine, onionOf, viewOptionsOf } from '../state/engine';
 import { openDialog, updateSettings, useUi, type UiState } from '../state/store';
 import * as files from '../services/files';
@@ -321,6 +321,8 @@ const base: Action[] = [
   { id: 'model.turn', labelKey: 'action.modelTurn', icon: 'turn-3d', group: 'model', shortcut: ['E'], run: () => engine.modelEditor?.setTool('turn'), enabled: editingModel, checked: (s) => s.modelEditor?.tool === 'turn' },
   { id: 'model.scale', labelKey: 'action.modelScale', icon: 'scale-3d', group: 'model', shortcut: ['R'], run: () => engine.modelEditor?.setTool('scale'), enabled: editingModel, checked: (s) => s.modelEditor?.tool === 'scale' },
   { id: 'model.snap', labelKey: 'action.modelSnap', icon: 'magnet', group: 'model', run: () => engine.modelEditor?.setSnap(!engine.modelEditor.snap), enabled: editingModel, checked: (s) => s.modelEditor?.snap === true },
+  { id: 'model.extrude', labelKey: 'action.modelExtrude', icon: 'extrude', group: 'model', run: () => engine.modelEditor?.startProfile('extrude', t('model.extrudeName')), enabled: (s) => s.modelEditor !== null && s.modelEditor.draft === null, checked: (s) => s.modelEditor?.draft?.kind === 'extrude' },
+  { id: 'model.spin', labelKey: 'action.modelSpin', icon: 'spin-part', group: 'model', run: () => engine.modelEditor?.startProfile('spin', t('model.spinName')), enabled: (s) => s.modelEditor !== null && s.modelEditor.draft === null, checked: (s) => s.modelEditor?.draft?.kind === 'spin' },
   { id: 'model.viewFront', labelKey: 'action.modelViewFront', icon: 'view-front', group: 'model', shortcut: ['1'], run: () => engine.modelEditor?.setView('front'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'front' },
   { id: 'model.viewSide', labelKey: 'action.modelViewSide', icon: 'view-side', group: 'model', shortcut: ['3'], run: () => engine.modelEditor?.setView('side'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'side' },
   { id: 'model.viewTop', labelKey: 'action.modelViewTop', icon: 'view-top', group: 'model', shortcut: ['7'], run: () => engine.modelEditor?.setView('top'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'top' },

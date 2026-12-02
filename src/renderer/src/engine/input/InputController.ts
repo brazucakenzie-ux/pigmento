@@ -213,7 +213,7 @@ export class InputController {
       this.el.focus({ preventScroll: true });
       // Clicks in the editor don't count towards the picture's double-clicks.
       this.lastDown = null;
-      editor.pointerDown(sp, e.button, e.pointerId, { shift: e.shiftKey, space: this.spaceDown });
+      editor.pointerDown(sp, e.button, e.pointerId, { shift: e.shiftKey, space: this.spaceDown, ctrl: e.ctrlKey || e.metaKey });
       this.refreshCursor(sp);
       return;
     }

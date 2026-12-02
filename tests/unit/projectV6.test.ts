@@ -6,6 +6,7 @@ import { AnimationController, type AnimHost } from '@engine/anim/AnimationContro
 import { loadProject, saveProject, versionFor, type PngCodec } from '@engine/io/project';
 import { buildShape, modelFromShape } from '@engine/model/library';
 import { MAX_MODEL_TRIANGLES, type Model } from '@engine/model/model';
+import { addProfilePart } from '@engine/model/editor/partOps';
 
 /** Version 6: 3D models, saved and opened again. */
 
@@ -85,6 +86,16 @@ describe('projects, version 6', () => {
     expect(parts[0].faceColors).toBeUndefined();
     expect(parts[0].faceUvs).toBeUndefined();
     expect((parts[1].faceColors as unknown[]).length).toBe(6);
+  });
+
+  it('keeps parts made from outlines with their profiles', async () => {
+    const m = model();
+    const wing = addProfilePart(m, { kind: 'extrude', plane: 'zy', outline: [[0, 0], [80, 10], [80, 30], [0, 40]], depth: 6, bevel: 2, bevelSteps: 2 }, CLAY, 'Wing', [0, 0, 0]);
+    const nose = addProfilePart(wing.model, { kind: 'spin', plane: 'xy', outline: [[0, -40], [20, 0], [0, 40]], axis: 'vertical', sides: 9, angle: Math.PI }, CLAY, 'Nose', [10, 0, 0]);
+    const doc = picture(nose.model);
+    const { doc: back } = await reopen(doc);
+    expect(back.pieces[0].model).toEqual(doc.pieces[0].model);
+    expect(back.pieces[0].model!.parts.at(-1)!.profile).toMatchObject({ kind: 'spin', sides: 9, axis: 'vertical' });
   });
 
   it('is only written when there are models', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MODEL_SHAPES, modelShape } from '@engine/model/library';
 import type { PartPlace } from '@engine/model/model';
-import type { ModelEditorPart } from '@engine/model/editor/ModelEditor';
+import type { ExtrudeSettings, ModelEditorDraft, ModelEditorPart, SpinSettings } from '@engine/model/editor/ModelEditor';
 import type { Vec3 } from '@engine/anim/space';
 import { t, type I18nKey } from '../../i18n';
 import { Icon } from '../icons/Icon';
@@ -35,6 +35,10 @@ export function ModelTab() {
           <ActionButton id="model.delete" variant="small" />
           <ActionButton id="model.rename" variant="small" />
         </div>
+      </RibbonGroup>
+      <RibbonGroup label={t('group.modelMake')}>
+        <ActionButton id="model.extrude" />
+        <ActionButton id="model.spin" />
       </RibbonGroup>
       <RibbonGroup label={t('group.modelGizmo')}>
         <ActionButton id="model.move" />
@@ -155,6 +159,8 @@ export function ModelEditorTitle() {
 export function ModelEditorFields() {
   const part = useUi((s) => s.modelEditor?.part ?? null);
   const count = useUi((s) => s.modelEditor?.selected.length ?? 0);
+  const draft = useUi((s) => s.modelEditor?.draft ?? null);
+  if (draft) return <DraftFields draft={draft} />;
   if (part) return <PartFields part={part} />;
   return <span className="opt-hint">{count > 1 ? t('model.partsSelected', { n: count }) : t('model.noPart')}</span>;
 }
@@ -179,6 +185,84 @@ function PartFields({ part }: { part: ModelEditorPart }) {
       {def && part.shape
         ? def.params.map((p) => field(`k${p.key}`, p.labelKey, p.unit ?? '', part.shape!.params[p.key], p.min, p.max, 0, (v) => engine.modelEditor?.reshape(part.id, { [p.key]: Math.round(v) })))
         : null}
+      {part.profile ? <ProfileSettings settings={part.profile} onChange={(change) => engine.modelEditor?.reprofile(part.id, change)} /> : null}
+    </>
+  );
+}
+
+type ProfileChange = Partial<ExtrudeSettings> | Partial<SpinSettings>;
+
+/** Thickness and bevel (Extrude), or sides, angle and axis (Spin). */
+function ProfileSettings({ settings, onChange }: { settings: (ExtrudeSettings & { kind: 'extrude' }) | (SpinSettings & { kind: 'spin' }); onChange: (change: ProfileChange) => void }) {
+  const num = (key: string, label: I18nKey, unit: string, value: number, min: number, max: number, change: (v: number) => ProfileChange) => (
+    <span className="opt tf-field" key={key}>
+      <span>{t(label)}</span>
+      <NumberField className="num tf-num" value={Math.round(value)} min={min} max={max} label={t(label)} onChange={(v) => onChange(change(v))} onEnter={() => (document.activeElement as HTMLElement | null)?.blur()} />
+      <span className="unit">{unit}</span>
+    </span>
+  );
+  if (settings.kind === 'extrude')
+    return (
+      <>
+        {num('depth', 'model.depth', 'px', settings.depth, 1, 4096, (v) => ({ depth: v }))}
+        {num('bevel', 'model.bevel', 'px', settings.bevel, 0, 1024, (v) => ({ bevel: v }))}
+        {num('bevelSteps', 'model.bevelSteps', '', settings.bevelSteps, 1, 8, (v) => ({ bevelSteps: Math.round(v) }))}
+      </>
+    );
+  return (
+    <>
+      {num('sides', 'model.sides', '', settings.sides, 3, 64, (v) => ({ sides: Math.round(v) }))}
+      {num('angle', 'model.angle', '°', settings.angle * DEG, 1, 360, (v) => ({ angle: v / DEG }))}
+      <label className="opt">
+        <span>{t('model.axis')}</span>
+        <select className="select" aria-label={t('model.axis')} value={settings.axis} onChange={(e) => onChange({ axis: e.target.value === 'horizontal' ? 'horizontal' : 'vertical' })}>
+          <option value="vertical">{t('model.axis.vertical')}</option>
+          <option value="horizontal">{t('model.axis.horizontal')}</option>
+        </select>
+      </label>
+    </>
+  );
+}
+
+/** While an outline is made: where it comes from, the settings, and Make or Cancel. */
+function DraftFields({ draft }: { draft: ModelEditorDraft }) {
+  // Shapes come and go with the picture.
+  useUi((s) => s.history);
+  const extrude = useUi((s) => s.modelEditor?.extrude);
+  const spin = useUi((s) => s.modelEditor?.spin);
+  const choices = engine.anim.pathChoices();
+  const key = (c: { layerId: string; objectId: string; sub: number }) => `${c.layerId}/${c.objectId}/${c.sub}`;
+  const current = draft.source === null ? '' : String(choices.findIndex((c) => key(c) === draft.source));
+  return (
+    <>
+      <span className="opt tf-label">{t(draft.kind === 'extrude' ? 'model.draft.extrude' : 'model.draft.spin')}</span>
+      <label className="opt">
+        <span>{t('model.outline')}</span>
+        <select
+          className="select"
+          aria-label={t('model.outline')}
+          value={current}
+          onChange={(e) => {
+            const c = e.target.value === '' ? null : choices[Number(e.target.value)];
+            if (c) engine.outlineForModel({ layerId: c.layerId, objectId: c.objectId, sub: c.sub });
+          }}
+        >
+          <option value="">{t('model.outlineDrawn')}</option>
+          {choices.map((c, i) => (
+            <option key={key(c)} value={String(i)}>
+              {c.part === null ? t('piece.pathItem', { layer: c.layerName, n: c.shape }) : t('piece.pathPart', { layer: c.layerName, n: c.shape, part: c.part })}
+            </option>
+          ))}
+        </select>
+      </label>
+      {draft.kind === 'extrude' && extrude ? <ProfileSettings settings={{ kind: 'extrude', ...extrude }} onChange={(c) => engine.modelEditor?.setExtrude(c as Partial<ExtrudeSettings>)} /> : null}
+      {draft.kind === 'spin' && spin ? <ProfileSettings settings={{ kind: 'spin', ...spin }} onChange={(c) => engine.modelEditor?.setSpin(c as Partial<SpinSettings>)} /> : null}
+      <button type="button" className="btn primary" disabled={!draft.ready} onClick={() => engine.modelEditor?.finishProfile()}>
+        {t('model.make')}
+      </button>
+      <button type="button" className="btn" onClick={() => engine.modelEditor?.cancelProfile()}>
+        {t('dialog.cancel')}
+      </button>
     </>
   );
 }

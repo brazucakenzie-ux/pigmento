@@ -276,3 +276,73 @@ describe('editing parts in the model editor', () => {
     expect(editor.selected).toEqual([box]);
   });
 });
+
+describe('outlines in the model editor', () => {
+  const click = (editor: ModelEditor, u: number, v: number, ctrl = false) => {
+    editor.pointerDown({ x: 400 + u, y: 300 + v }, 0, 9, { shift: false, space: false, ctrl });
+    editor.pointerUp({ x: 400 + u, y: 300 + v }, 9);
+  };
+
+  it('extrudes an outline clicked out on the grid of a straight-on view, in one step', () => {
+    const { editor, history, anim, piece } = setup(twoBoxes());
+    // From perspective, it goes to Front first.
+    editor.startProfile('extrude', 'Wing');
+    expect(editor.info().view).toBe('front');
+    front(editor);
+    for (const [u, v] of [[-38, -21], [62, -19], [61, 40], [-40, 39]]) click(editor, u, v);
+    expect(editor.info().draft).toMatchObject({ kind: 'extrude', points: 4, ready: true });
+    // Its part shows in the view before it's made.
+    expect(editor.shown!.parts).toHaveLength(3);
+    const steps = history.length;
+    // Clicking the first point again closes it and makes the part.
+    click(editor, -40, -20);
+    expect(history.length).toBe(steps + 1);
+    const m = anim.piece(piece.id)!.model!;
+    const wing = m.parts[2];
+    expect(wing).toMatchObject({ name: 'Wing', profile: { kind: 'extrude', plane: 'xy', depth: 20 } });
+    // On the grid: −40 … 60 across, −20 … 40 down, its origin in the middle.
+    expect(wing.place.position).toEqual([10, 10, 0]);
+    expect(wing.profile!.outline).toEqual([[-50, -30], [50, -30], [50, 30], [-50, 30]]);
+    expect(editor.selected).toEqual([wing.id]);
+    expect(editor.info().draft).toBeNull();
+    // Its thickness changed afterwards, in one step.
+    expect(editor.reprofile(wing.id, { depth: 50 })).toBe(true);
+    expect(anim.piece(piece.id)!.model!.parts[2].profile).toMatchObject({ depth: 50 });
+    expect(history.length).toBe(steps + 2);
+  });
+
+  it('spins a half-outline round the upright axis through the model’s origin', () => {
+    const { editor, anim, piece } = setup(twoBoxes());
+    front(editor);
+    editor.startProfile('spin', 'Nose');
+    editor.setSpin({ sides: 6 });
+    for (const [u, v] of [[0, -60], [40, 0], [0, 60]]) click(editor, u, v);
+    expect(editor.finishProfile()).toBe(true);
+    const nose = anim.piece(piece.id)!.model!.parts[2];
+    expect(nose.profile).toMatchObject({ kind: 'spin', sides: 6, axis: 'vertical' });
+    expect(nose.place.position).toEqual([0, 0, 0]);
+  });
+
+  it('takes a shape’s outline from the picture, and says why when an outline can’t make a part', () => {
+    const { editor, anim, piece, told } = setup(twoBoxes());
+    front(editor);
+    editor.camera = { ...editor.camera, target: [100, 0, 0] };
+    editor.startProfile('extrude', 'Plate');
+    editor.useOutline([[500, 500], [580, 500], [580, 540], [500, 540]], 'layer/shape/0');
+    expect(editor.info().draft).toMatchObject({ source: 'layer/shape/0', ready: true });
+    expect(editor.finishProfile()).toBe(true);
+    // Its middle in the middle of the view.
+    expect(anim.piece(piece.id)!.model!.parts[2].place.position).toEqual([100, 0, 0]);
+    // Two points can't be extruded; Backspace takes one back; Esc gives up.
+    editor.startProfile('extrude', 'Bad');
+    click(editor, 0, 0);
+    click(editor, 40, 0);
+    click(editor, 80, 0);
+    expect(editor.removeLastPoint()).toBe(true);
+    expect(editor.info().draft!.points).toBe(2);
+    expect(editor.finishProfile()).toBe(false);
+    expect(told).toEqual(['notice.modelOutline']);
+    expect(editor.cancel()).toBe(true);
+    expect(editor.info().draft).toBeNull();
+  });
+});

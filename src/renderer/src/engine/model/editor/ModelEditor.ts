@@ -8,9 +8,10 @@ import type { Overlay } from '../../render/Overlay';
 import type { ModelShapeId } from '../library';
 import { modelBounds, partFrames, type Model, type PartPlace } from '../model';
 import { modelPick, screenModelAt, type ScreenModel } from '../modelDraw';
-import { focalLength, fitView, gridPlane, namedView, orbit, pan, projectPoint, startView, viewFrame, viewName, viewRotation, viewSpace, zoomAt, type ModelCamera, type ModelViewName } from './modelCamera';
+import { focalLength, fitView, gridPlane, namedView, orbit, pan, projectPoint, startView, viewFrame, viewName, viewRay, viewRotation, viewSpace, zoomAt, type ModelCamera, type ModelViewName } from './modelCamera';
 import { alongLine, axisRotation, gizmoShape, hitGizmo, onViewPlane, viewDirection, type GizmoHandle, type GizmoMode, type GizmoShape } from './gizmo';
-import { addPart, clonePlace, deleteParts, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reshapePart } from './partOps';
+import { addPart, addProfilePart, clonePlace, deleteParts, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
+import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type ProfilePlane } from '../profile';
 
 /**
  * The model editor: one model piece's model, seen in a view of its own that turns, slides and
@@ -36,6 +37,32 @@ export interface ModelEditorPart {
   color: RGBA;
   /** The library shape it's made from, with its settings, while it's still just that shape. */
   shape: { id: ModelShapeId; params: Record<string, number> } | null;
+  /** The profile it's made from (its outline left out), while it's still just that. */
+  profile: ExtrudeSettings & { kind: 'extrude' } | SpinSettings & { kind: 'spin' } | null;
+}
+
+export interface ExtrudeSettings {
+  depth: number;
+  bevel: number;
+  bevelSteps: number;
+}
+
+export interface SpinSettings {
+  sides: number;
+  /** Radians, up to a full turn. */
+  angle: number;
+  axis: 'vertical' | 'horizontal';
+}
+
+/** An outline being clicked out (or taken from a shape) for Extrude or Spin. */
+export interface ModelEditorDraft {
+  kind: 'extrude' | 'spin';
+  /** How many points it has. */
+  points: number;
+  /** The shape it came from ("layer/shape/outline"), or null when clicked out. */
+  source: string | null;
+  /** It would make a part. */
+  ready: boolean;
 }
 
 export interface ModelEditorInfo {
@@ -51,6 +78,9 @@ export interface ModelEditorInfo {
   snap: boolean;
   /** The grid's spacing, in model pixels. */
   grid: number;
+  draft: ModelEditorDraft | null;
+  extrude: ExtrudeSettings;
+  spin: SpinSettings;
 }
 
 /** Colours for the editor's view (from the theme). */
@@ -68,6 +98,8 @@ const HOT = '#ffc53d';
 const CLICK_SLOP = 4;
 /** How near (view pixels) a part's side must come to another's to snap to it. */
 const SNAP_PX = 8;
+/** How near (view pixels) a click must be to an outline's first point to close it. */
+const CLOSE_PX = 8;
 export const DEFAULT_GRID = 20;
 export const MIN_GRID = 1;
 export const MAX_GRID = 1000;
@@ -105,8 +137,24 @@ interface GizmoDrag {
   onPlane: Vec3;
 }
 
+interface Draft {
+  kind: 'extrude' | 'spin';
+  name: string;
+  plane: ProfilePlane;
+  /** In the plane's coordinates (model pixels). */
+  points: [number, number][];
+  source: string | null;
+  /** Where the next click would go. */
+  hover: [number, number] | null;
+}
+
 export class ModelEditor {
   camera: ModelCamera;
+  extrude: ExtrudeSettings = { depth: 20, bevel: 0, bevelSteps: 1 };
+  spin: SpinSettings = { sides: 12, angle: Math.PI * 2, axis: 'vertical' };
+  private draft: Draft | null = null;
+  /** The model with the part the outline would make. */
+  private draftModel: Model | null = null;
   selected: string[] = [];
   grid = DEFAULT_GRID;
   tool: GizmoMode = 'move';
@@ -140,9 +188,14 @@ export class ModelEditor {
     return this.piece?.model ?? null;
   }
 
-  /** What the view shows: a drag's preview, or the model. */
+  /** What the view shows: a drag's preview, the part an outline would make, or the model. */
   get shown(): Model | null {
-    return this.preview ?? this.model;
+    return this.preview ?? this.draftModel ?? this.model;
+  }
+
+  /** An outline is being made for Extrude or Spin. */
+  get drafting(): boolean {
+    return this.draft !== null;
   }
 
   get size(): { w: number; h: number } {
@@ -174,10 +227,13 @@ export class ModelEditor {
       view: viewName(this.camera),
       parts: m ? m.parts.map((q) => ({ id: q.id, name: q.name, parent: q.parent })) : [],
       selected: [...this.selected],
-      part: one ? { id: one.id, name: one.name, place: clonePlace(one.place), color: { ...one.color }, shape: one.shape ? { id: one.shape.id, params: { ...one.shape.params } } : null } : null,
+      part: one ? { id: one.id, name: one.name, place: clonePlace(one.place), color: { ...one.color }, shape: one.shape ? { id: one.shape.id, params: { ...one.shape.params } } : null, profile: profileSettings(one.profile ?? null) } : null,
       tool: this.tool,
       snap: this.snap,
       grid: this.grid,
+      draft: this.draft ? { kind: this.draft.kind, points: this.draft.points.length, source: this.draft.source, ready: this.draftProfile() !== null } : null,
+      extrude: { ...this.extrude },
+      spin: { ...this.spin },
     };
   }
 
@@ -298,6 +354,155 @@ export class ModelEditor {
     return this.apply(next, 'history.modelReshapePart');
   }
 
+  /** A profile part's settings changed (thickness, bevel, sides, angle). */
+  reprofile(id: string, change: Partial<ExtrudeSettings> | Partial<SpinSettings>): boolean {
+    const m = this.model;
+    const before = m?.parts.find((p) => p.id === id);
+    if (!m || !before?.profile) return false;
+    const next = reprofilePart(m, id, change);
+    const after = next.parts.find((p) => p.id === id);
+    if (!after?.profile || JSON.stringify(after.profile) === JSON.stringify(before.profile)) return false;
+    return this.apply(next, 'history.modelReshapePart');
+  }
+
+  // ---- outlines for Extrude and Spin ------------------------------------------------------------
+
+  /**
+   * Start an outline for Extrude or Spin (named `name`), clicked out on the plane of the view:
+   * one seen straight on (Front if it isn't).
+   */
+  startProfile(kind: 'extrude' | 'spin', name: string): void {
+    const view = viewName(this.camera);
+    if (view !== 'front' && view !== 'side' && view !== 'top') this.camera = namedView(this.camera, 'front');
+    this.draft = { kind, name, plane: gridPlane(viewName(this.camera)), points: [], source: null, hover: null };
+    this.selected = [];
+    this.updateDraft();
+  }
+
+  /**
+   * The outline of a shape in the picture (`outline` in picture pixels; `source` names it), put
+   * in the middle of the view: an extrusion's middle there, a spin's side against its axis.
+   */
+  useOutline(outline: readonly (readonly [number, number])[], source: string): void {
+    const d = this.draft;
+    if (!d || outline.length < 2) return;
+    const g = this.grid;
+    const [tu, tv] = toPlane(d.plane, this.camera.target).map((v) => Math.round(v / g) * g);
+    const us = outline.map((q) => q[0]);
+    const vs = outline.map((q) => q[1]);
+    const mid = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    let du = tu - mid(us);
+    let dv = tv - mid(vs);
+    if (d.kind === 'spin') {
+      // Against the axis: its left side on an upright one, its bottom on one across.
+      if (this.spin.axis === 'vertical') du = -Math.min(...us);
+      else dv = -Math.max(...vs);
+    }
+    d.points = outline.map(([u, v]) => [u + du, v + dv]);
+    d.source = source;
+    this.updateDraft();
+  }
+
+  setExtrude(change: Partial<ExtrudeSettings>): void {
+    this.extrude = { ...this.extrude, ...change };
+    this.updateDraft();
+  }
+
+  setSpin(change: Partial<SpinSettings>): void {
+    this.spin = { ...this.spin, ...change };
+    this.updateDraft();
+  }
+
+  /** Take back the last point clicked. */
+  removeLastPoint(): boolean {
+    const d = this.draft;
+    if (!d || !d.points.length) return false;
+    d.points.pop();
+    d.source = null;
+    this.updateDraft();
+    return true;
+  }
+
+  /** Make the part from the outline (one undo step), selected; false (and says why) if the outline can't. */
+  finishProfile(): boolean {
+    const d = this.draft;
+    const m = this.model;
+    if (!d || !m) return false;
+    const made = this.draftPart(m);
+    if (!made) {
+      this.host.notify('error', 'notice.modelOutline');
+      return false;
+    }
+    this.draft = null;
+    this.draftModel = null;
+    if (!this.apply(made.model, d.kind === 'extrude' ? 'history.modelExtrude' : 'history.modelSpin')) {
+      this.changed();
+      return false;
+    }
+    this.select([made.id]);
+    return true;
+  }
+
+  /** Give up the outline. */
+  cancelProfile(): void {
+    if (!this.draft) return;
+    this.draft = null;
+    this.draftModel = null;
+    this.changed();
+  }
+
+  /** The profile the outline makes (about the part's origin, with where that is), or null if it can't make a part. */
+  private draftProfile(): { profile: PartProfile; at: Vec3 } | null {
+    const d = this.draft;
+    if (!d) return null;
+    const pts = d.points;
+    if (pts.length < 2) return null;
+    let ou: number;
+    let ov: number;
+    if (d.kind === 'extrude') {
+      ou = pts.reduce((a, q) => a + q[0], 0) / pts.length;
+      ov = pts.reduce((a, q) => a + q[1], 0) / pts.length;
+    } else if (this.spin.axis === 'vertical') {
+      // The axis runs up the view's middle line (u = 0): the origin on it, halfway up.
+      ou = 0;
+      ov = (Math.min(...pts.map((q) => q[1])) + Math.max(...pts.map((q) => q[1]))) / 2;
+    } else {
+      ou = (Math.min(...pts.map((q) => q[0])) + Math.max(...pts.map((q) => q[0]))) / 2;
+      ov = 0;
+    }
+    const outline = pts.map(([u, v]) => [u - ou, v - ov] as [number, number]);
+    const profile: PartProfile = d.kind === 'extrude' ? { kind: 'extrude', plane: d.plane, outline, ...this.extrude } : { kind: 'spin', plane: d.plane, outline, ...this.spin };
+    return profileProblem(profile) ? null : { profile, at: fromPlane(d.plane, ou, ov) };
+  }
+
+  private draftPart(m: Model): { model: Model; id: string } | null {
+    const made = this.draftProfile();
+    const d = this.draft;
+    if (!made || !d) return null;
+    const like = m.parts.find((p) => p.id === this.selected[0]) ?? m.parts[0];
+    return addProfilePart(m, made.profile, like?.color ?? { r: 188, g: 196, b: 214, a: 255 }, d.name, made.at);
+  }
+
+  private updateDraft(): void {
+    const m = this.model;
+    this.draftModel = m && this.draft ? (this.draftPart(m)?.model ?? null) : null;
+    this.changed();
+  }
+
+  /** Where view point sp is on the outline's plane (through the model's origin), on the grid unless `free`. */
+  private planePoint(sp: Point, free: boolean): [number, number] {
+    const d = this.draft!;
+    const [, , N] = planeBasis(d.plane);
+    const ray = viewRay(this.camera, this.w, this.h, sp.x, sp.y);
+    const den = N[0] * ray.dir[0] + N[1] * ray.dir[1] + N[2] * ray.dir[2];
+    const t = Math.abs(den) < 1e-9 ? 0 : -(N[0] * ray.origin[0] + N[1] * ray.origin[1] + N[2] * ray.origin[2]) / den;
+    const P: Vec3 = [ray.origin[0] + ray.dir[0] * t, ray.origin[1] + ray.dir[1] * t, ray.origin[2] + ray.dir[2] * t];
+    const [u, v] = toPlane(d.plane, P);
+    if (free || !this.snap) return [u, v];
+    const g = this.grid;
+    return [Math.round(u / g) * g, Math.round(v / g) * g];
+  }
+
   // ---- pointer ------------------------------------------------------------------------------
 
   get busy(): boolean {
@@ -326,8 +531,25 @@ export class ModelEditor {
   }
 
   /** Right button turns the view, middle (or Space with the left) slides it; the left one drags the gizmo or selects. */
-  pointerDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean }): void {
+  pointerDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean; ctrl?: boolean }): void {
     if (this.drag) return;
+    const d = this.draft;
+    if (d && button === 0 && !mods.space) {
+      // Clicking the first point again closes an extrusion's outline and makes it.
+      const first = d.points[0] ? projectPoint(this.camera, this.w, this.h, fromPlane(d.plane, d.points[0][0], d.points[0][1])) : null;
+      if (d.kind === 'extrude' && d.points.length >= 3 && first && Math.hypot(sp.x - first.x, sp.y - first.y) <= CLOSE_PX) {
+        this.finishProfile();
+        return;
+      }
+      const q = this.planePoint(sp, mods.ctrl === true);
+      const last = d.points[d.points.length - 1];
+      if (!last || last[0] !== q[0] || last[1] !== q[1]) d.points.push(q);
+      d.source = null;
+      this.updateDraft();
+      return;
+    }
+    // While an outline is made, the view stays straight on (it slides and zooms, but doesn't turn).
+    if (d && button === 2) return;
     if (button === 0 && !mods.space) {
       const g = this.gizmo();
       const m = this.model;
@@ -362,6 +584,11 @@ export class ModelEditor {
 
   pointerMove(sp: Point, id: number, mods: { ctrl: boolean } = { ctrl: false }): void {
     const d = this.drag;
+    if (!d && this.draft) {
+      this.draft.hover = this.planePoint(sp, mods.ctrl);
+      this.changed();
+      return;
+    }
     if (!d) {
       // Not pressed: which handle is under the pointer.
       const g = this.gizmo();
@@ -412,8 +639,12 @@ export class ModelEditor {
     } else this.select(part ? [part] : []);
   }
 
-  /** Stop a drag (Esc): a part being dragged goes back. True if there was one. */
+  /** Stop a drag (Esc): a part being dragged goes back; or give up an outline. True if there was one. */
   cancel(): boolean {
+    if (!this.drag && this.draft) {
+      this.cancelProfile();
+      return true;
+    }
     if (!this.drag) return false;
     this.drag = null;
     this.preview = null;
@@ -584,7 +815,8 @@ export class ModelEditor {
   /** Over the view: the gizmo, and which way the axes go in the corner. */
   drawOverlay(ov: Overlay): void {
     const c = ov.ctx;
-    this.drawGizmo(c);
+    if (this.draft) this.drawDraft(c, ov.theme.accent);
+    else this.drawGizmo(c);
     const R = viewRotation(this.camera);
     const o = { x: 44, y: this.h - 44 };
     c.save();
@@ -603,6 +835,55 @@ export class ModelEditor {
       c.lineTo(tip.x, tip.y);
       c.stroke();
       c.fillText('XYZ'[i], o.x + d[0] * 36, o.y + d[1] * 36);
+    }
+    c.restore();
+  }
+
+  /** The outline being made: its points and sides, the side to the pointer, and a spin's axis. */
+  private drawDraft(c: CanvasRenderingContext2D, accent: string): void {
+    const d = this.draft!;
+    const at = (q: readonly [number, number]) => projectPoint(this.camera, this.w, this.h, fromPlane(d.plane, q[0], q[1]));
+    c.save();
+    if (d.kind === 'spin') {
+      // The axis it spins round, through the model's origin.
+      const big = 1e5;
+      const a = at(this.spin.axis === 'vertical' ? [0, -big] : [-big, 0]);
+      const b = at(this.spin.axis === 'vertical' ? [0, big] : [big, 0]);
+      if (a && b) {
+        c.setLineDash([6, 5]);
+        c.strokeStyle = accent;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(a.x, a.y);
+        c.lineTo(b.x, b.y);
+        c.stroke();
+        c.setLineDash([]);
+      }
+    }
+    const pts = d.points.map(at).filter((p): p is NonNullable<typeof p> => p !== null);
+    const hover = d.hover ? at(d.hover) : null;
+    c.strokeStyle = accent;
+    c.lineWidth = 2;
+    c.beginPath();
+    pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+    if (hover && pts.length) c.lineTo(hover.x, hover.y);
+    // An extrusion's outline closes back to its start.
+    if (d.kind === 'extrude' && pts.length > 2) c.lineTo(pts[0].x, pts[0].y);
+    c.stroke();
+    pts.forEach((p, i) => {
+      c.fillStyle = i === 0 ? accent : '#ffffff';
+      c.strokeStyle = accent;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.arc(p.x, p.y, i === 0 ? 5 : 3.5, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    });
+    if (hover) {
+      c.strokeStyle = accent;
+      c.beginPath();
+      c.arc(hover.x, hover.y, 3, 0, Math.PI * 2);
+      c.stroke();
     }
     c.restore();
   }
@@ -742,4 +1023,10 @@ export class ModelEditor {
 
 function samePlace(a: PartPlace, b: PartPlace): boolean {
   return [0, 1, 2].every((i) => a.position[i] === b.position[i] && a.rotation[i] === b.rotation[i] && a.scale[i] === b.scale[i]);
+}
+
+/** A profile's settings for the options bar (its outline left out). */
+function profileSettings(p: PartProfile | null): ModelEditorPart['profile'] {
+  if (!p) return null;
+  return p.kind === 'extrude' ? { kind: 'extrude', depth: p.depth, bevel: p.bevel, bevelSteps: p.bevelSteps } : { kind: 'spin', sides: p.sides, angle: p.angle, axis: p.axis };
 }

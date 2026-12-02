@@ -1,5 +1,6 @@
 import type { RGBA } from '../core/color';
 import type { ModelShapeId } from './library';
+import type { PartProfile } from './profile';
 import { frameChain, IDENTITY_FRAME, type Frame } from '../anim/frames';
 import { rotation, type Vec3 } from '../anim/space';
 import { meshBounds, meshTriangles, transformMesh, type Mesh } from './mesh';
@@ -32,6 +33,8 @@ export interface Part {
   readonly parent: string | null;
   /** The library shape and settings that made its mesh, while it's still just that shape. */
   readonly shape?: PartShape | null;
+  /** The outline (extruded or spun) and settings that made its mesh, while it's still just that. */
+  readonly profile?: PartProfile | null;
 }
 
 /** A library shape with its settings. */

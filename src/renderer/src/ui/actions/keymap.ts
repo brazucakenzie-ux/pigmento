@@ -185,6 +185,13 @@ export function handleGlobalKey(e: KeyboardEvent): void {
       e.preventDefault();
       return;
     }
+    // An outline being made: Enter makes the part, Backspace takes back a point.
+    if (engine.modelEditor?.drafting && (e.key === 'Enter' || e.key === 'Backspace')) {
+      if (e.key === 'Enter') engine.modelEditor.finishProfile();
+      else engine.modelEditor.removeLastPoint();
+      e.preventDefault();
+      return;
+    }
     const editorAction = actionForCombo(comboOf(e), state.tool, true);
     if (editorAction) {
       e.preventDefault();

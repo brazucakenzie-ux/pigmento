@@ -3,6 +3,7 @@ import { frameChain, frameInvert, IDENTITY_FRAME, type Frame } from '../../anim/
 import type { Vec3 } from '../../anim/space';
 import { modelShape, shapeParams, type ModelShapeId } from '../library';
 import { meshBounds, transformMesh } from '../mesh';
+import { cleanProfile, profileMesh, type ExtrudeProfile, type PartProfile, type SpinProfile } from '../profile';
 import { HOME_PLACE, newPartId, partFrame, partFrames, type Model, type Part, type PartPlace } from '../model';
 
 /**
@@ -104,6 +105,25 @@ export function reshapePart(model: Model, id: string, given: Readonly<Record<str
       if (!def || !p.shape) return p;
       const params = shapeParams(def, { ...p.shape.params, ...given });
       return { ...p, mesh: def.build(params), shape: { id: p.shape.id, params } };
+    }),
+  };
+}
+
+/** A part made from a profile (an outline extruded or spun), placed at `position`, at the end of the list. */
+export function addProfilePart(model: Model, profile: PartProfile, color: RGBA, name: string, position: Readonly<Vec3>): { model: Model; id: string } {
+  const p = cleanProfile(profile);
+  const part: Part = { id: newPartId(), name, mesh: profileMesh(p), color: { ...color }, place: { position: [...position], rotation: [0, 0, 0], scale: [1, 1, 1] }, parent: null, shape: null, profile: p };
+  return { model: { ...model, parts: [...model.parts, part] }, id: part.id };
+}
+
+/** A profile part made again with new settings (thickness, bevel, sides, angle), keeping its place. */
+export function reprofilePart(model: Model, id: string, change: Partial<Omit<ExtrudeProfile, 'kind' | 'plane' | 'outline'>> | Partial<Omit<SpinProfile, 'kind' | 'plane' | 'outline'>>): Model {
+  return {
+    ...model,
+    parts: model.parts.map((p) => {
+      if (p.id !== id || !p.profile) return p;
+      const profile = cleanProfile({ ...p.profile, ...change } as PartProfile);
+      return { ...p, mesh: profileMesh(profile), profile };
     }),
   };
 }

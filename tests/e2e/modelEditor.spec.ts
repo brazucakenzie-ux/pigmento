@@ -1,6 +1,6 @@
 // The model editor (Milestone 9, Stop 9B): a model's own view over the canvas, its parts, and every change one undo step.
 import { expect, test, type Page } from '@playwright/test';
-import { launchApp, ready, type AppHandle } from './harness';
+import { clickDoc, launchApp, ready, type AppHandle } from './harness';
 
 let h: AppHandle;
 
@@ -212,4 +212,55 @@ test('parts: add from the library, place by numbers or with the gizmo, duplicate
   await page.keyboard.press('Escape');
   expect(await editor(page)).toBeNull();
   expect(await steps(page)).toEqual(all);
+});
+
+test('profiles: an outline clicked out is extruded, and a pen path from the picture spun, each a part in one step', async () => {
+  const { page } = h;
+  // A half-outline drawn with the Pen on a shape layer first: the profile of a nose cone.
+  await page.getByRole('tab', { name: 'Shapes' }).click();
+  await page.getByRole('button', { name: 'Pen', exact: true }).click();
+  await page.getByRole('radio', { name: 'Shape layer (stays editable)' }).click();
+  await clickDoc(page, 300, 200);
+  await clickDoc(page, 360, 320);
+  await clickDoc(page, 300, 440);
+  await page.keyboard.press('Enter');
+  await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  const parts = page.getByRole('list', { name: 'Parts' });
+
+  // Extrude: the view goes straight on, and four clicks on the grid make the outline.
+  await ribbon.getByRole('button', { name: 'Extrude' }).click();
+  expect((await editor(page))!.view).toBe('front');
+  for (const [u, v] of [[-100, -20], [100, -20], [100, 20], [-100, 20]]) {
+    const p = await onPage(page, u, v, 0);
+    await page.mouse.click(p.x, p.y);
+  }
+  expect((await editor(page))!.draft).toMatchObject({ kind: 'extrude', points: 4, ready: true });
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Enter');
+  await expect(parts.getByRole('button')).toHaveText(['box', 'Extrusion']);
+  expect(await steps(page)).toContain('Extrude');
+  // Its thickness, afterwards.
+  await bar.getByRole('textbox', { name: 'Thickness' }).fill('40');
+  await bar.getByRole('textbox', { name: 'Thickness' }).press('Enter');
+  expect(await steps(page)).toContain('Change part');
+
+  // Spin: the pen path from the picture, against the upright axis.
+  await ribbon.getByRole('button', { name: 'Spin' }).click();
+  await bar.getByRole('combobox', { name: 'Outline' }).selectOption({ index: 1 });
+  expect((await editor(page))!.draft).toMatchObject({ kind: 'spin', ready: true });
+  await bar.getByRole('textbox', { name: 'Sides' }).fill('7');
+  await bar.getByRole('textbox', { name: 'Sides' }).press('Enter');
+  await bar.getByRole('button', { name: 'Make' }).click();
+  await expect(parts.getByRole('button')).toHaveText(['box', 'Extrusion', 'Spun part']);
+  expect(await steps(page)).toContain('Spin');
+  // The spun part stands on the axis: as wide as twice the path's reach from it (60 px each way).
+  const nose = (await editor(page))!.part!;
+  expect(nose.place.position[0]).toBe(0);
+  const right = await pixelAt(page, 50, nose.place.position[1], 0);
+  const left = await pixelAt(page, -50, nose.place.position[1], 0);
+  const background = await pixelAt(page, 150, 130, 0);
+  expect(same(right, background)).toBe(false);
+  expect(same(left, background)).toBe(false);
 });
