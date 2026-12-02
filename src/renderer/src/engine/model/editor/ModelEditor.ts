@@ -6,11 +6,11 @@ import type { Light, Vec3 } from '../../anim/space';
 import type { I18nKey, I18nParams } from '../../../i18n';
 import type { Overlay } from '../../render/Overlay';
 import type { ModelShapeId } from '../library';
-import { modelBounds, partFrames, type Model, type PartPlace } from '../model';
+import { modelBounds, partFrames, type Model, type ModelLook, type PartPlace } from '../model';
 import { modelPick, screenModelAt, type ScreenModel } from '../modelDraw';
 import { focalLength, fitView, gridPlane, namedView, orbit, pan, projectPoint, startView, viewFrame, viewName, viewRay, viewRotation, viewSpace, zoomAt, type ModelCamera, type ModelViewName } from './modelCamera';
 import { alongLine, axisRotation, gizmoShape, hitGizmo, onViewPlane, viewDirection, type GizmoHandle, type GizmoMode, type GizmoShape } from './gizmo';
-import { addPart, addProfilePart, clonePlace, deleteParts, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
+import { addPart, addProfilePart, clonePlace, colorParts, deleteParts, mirrorParts, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
 import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type ProfilePlane } from '../profile';
 
 /**
@@ -39,6 +39,7 @@ export interface ModelEditorPart {
   shape: { id: ModelShapeId; params: Record<string, number> } | null;
   /** The profile it's made from (its outline left out), while it's still just that. */
   profile: ExtrudeSettings & { kind: 'extrude' } | SpinSettings & { kind: 'spin' } | null;
+  mirror: boolean;
 }
 
 export interface ExtrudeSettings {
@@ -81,6 +82,11 @@ export interface ModelEditorInfo {
   draft: ModelEditorDraft | null;
   extrude: ExtrudeSettings;
   spin: SpinSettings;
+  /** Every selected part is mirrored. */
+  mirrored: boolean;
+  /** The selected parts' colour (the first's), or null with none selected. */
+  color: RGBA | null;
+  look: ModelLook;
 }
 
 /** Colours for the editor's view (from the theme). */
@@ -227,13 +233,16 @@ export class ModelEditor {
       view: viewName(this.camera),
       parts: m ? m.parts.map((q) => ({ id: q.id, name: q.name, parent: q.parent })) : [],
       selected: [...this.selected],
-      part: one ? { id: one.id, name: one.name, place: clonePlace(one.place), color: { ...one.color }, shape: one.shape ? { id: one.shape.id, params: { ...one.shape.params } } : null, profile: profileSettings(one.profile ?? null) } : null,
+      part: one ? { id: one.id, name: one.name, place: clonePlace(one.place), color: { ...one.color }, shape: one.shape ? { id: one.shape.id, params: { ...one.shape.params } } : null, profile: profileSettings(one.profile ?? null), mirror: one.mirror === true } : null,
       tool: this.tool,
       snap: this.snap,
       grid: this.grid,
       draft: this.draft ? { kind: this.draft.kind, points: this.draft.points.length, source: this.draft.source, ready: this.draftProfile() !== null } : null,
       extrude: { ...this.extrude },
       spin: { ...this.spin },
+      mirrored: !!m && this.selected.length > 0 && this.selected.every((id) => m.parts.find((q) => q.id === id)?.mirror === true),
+      color: m?.parts.find((q) => q.id === this.selected[0])?.color ?? null,
+      look: m ? { ...m.look, outlineColor: { ...m.look.outlineColor } } : { outline: false, outlineColor: { r: 24, g: 22, b: 34, a: 255 }, outlineWidth: 3 },
     };
   }
 
@@ -289,7 +298,8 @@ export class ModelEditor {
 
   private apply(next: Model, label: I18nKey): boolean {
     const m = this.model;
-    if (!m || next === m) return false;
+    // Nothing changed: the same parts (as the part operations leave them) and the same look.
+    if (!m || next === m || (next.look === m.look && next.parts.length === m.parts.length && next.parts.every((p, i) => p === m.parts[i]))) return false;
     return this.host.anim.setModel(this.pieceId, next, label);
   }
 
@@ -352,6 +362,29 @@ export class ModelEditor {
     const after = next.parts.find((p) => p.id === id);
     if (!before || !after || before === after || JSON.stringify(before.shape) === JSON.stringify(after.shape)) return false;
     return this.apply(next, 'history.modelReshapePart');
+  }
+
+  /** The selected parts mirrored across the model's middle, or not. */
+  setMirror(on: boolean): boolean {
+    const m = this.model;
+    return m && this.selected.length ? this.apply(mirrorParts(m, this.selected, on), 'history.modelMirror') : false;
+  }
+
+  /** The selected parts' colour. */
+  setColor(color: RGBA): boolean {
+    const m = this.model;
+    return m && this.selected.length ? this.apply(colorParts(m, this.selected, { ...color, a: 255 }), 'history.modelPartColor') : false;
+  }
+
+  /** The model's ink outline: on or off, its colour and width. */
+  setLook(change: Partial<ModelLook>): boolean {
+    const m = this.model;
+    if (!m) return false;
+    const look = { ...m.look, ...change };
+    const width = Math.max(0.5, Math.min(50, Number.isFinite(look.outlineWidth) ? look.outlineWidth : m.look.outlineWidth));
+    const next = { ...look, outlineWidth: width, outlineColor: { ...look.outlineColor, a: 255 } };
+    if (JSON.stringify(next) === JSON.stringify(m.look)) return false;
+    return this.apply({ ...m, look: next }, 'history.modelInk');
   }
 
   /** A profile part's settings changed (thickness, bevel, sides, angle). */

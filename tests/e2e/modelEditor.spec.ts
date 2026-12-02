@@ -264,3 +264,48 @@ test('profiles: an outline clicked out is extruded, and a pen path from the pict
   expect(same(right, background)).toBe(false);
   expect(same(left, background)).toBe(false);
 });
+
+test('mirror follows its part live; parts take a colour; the model’s ink goes on with its width', async () => {
+  const { page } = h;
+  await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  const field = async (name: string, value: string) => {
+    await bar.getByRole('textbox', { name, exact: true }).fill(value);
+    await bar.getByRole('textbox', { name, exact: true }).press('Enter');
+  };
+  // From the front, the whole model in view; a small box out to the right, mirrored to the left.
+  await page.keyboard.press('1');
+  await page.keyboard.press('f');
+  await ribbon.getByRole('button', { name: 'Add part' }).click();
+  await page.getByRole('menuitem', { name: 'Box' }).click();
+  for (const [name, v] of [['Width', '40'], ['Height', '40'], ['Depth', '40'], ['X', '130']]) await field(name, v);
+  // Off the grid's lines and axes.
+  const background = await pixelAt(page, 70, 70, 0);
+  expect(same(await pixelAt(page, -130, 10, 0), background)).toBe(true);
+  await ribbon.getByRole('button', { name: 'Mirror' }).click();
+  await expect(ribbon.getByRole('button', { name: 'Mirror' })).toHaveAttribute('aria-pressed', 'true');
+  expect(same(await pixelAt(page, -130, 10, 0), background)).toBe(false);
+  // Moved, its copy goes the other way.
+  await field('X', '170');
+  expect(same(await pixelAt(page, -170, 10, 0), background)).toBe(false);
+  expect(same(await pixelAt(page, -130, 10, 0), background)).toBe(true);
+  expect(await steps(page)).toContain('Mirror part');
+
+  // Its colour: colour 1 (black) from the swatch's popover.
+  const before = await pixelAt(page, 170, 10, 0);
+  await bar.getByRole('button', { name: /^Colour: / }).click();
+  await page.getByRole('button', { name: 'Use colour 1' }).click();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await pixelAt(page, 170, 10, 0)).r).toBeLessThan(before.r - 60);
+  expect(await steps(page)).toContain('Part colour');
+
+  // Ink, with nothing selected: its width in the options bar.
+  const box = (await page.locator('.canvas-host').boundingBox())!;
+  await page.mouse.click(box.x + 8, box.y + 8);
+  await ribbon.getByRole('button', { name: 'Ink' }).click();
+  await expect(ribbon.getByRole('button', { name: 'Ink' })).toHaveAttribute('aria-pressed', 'true');
+  await field('Ink width', '6');
+  expect((await page.evaluate(() => window.__pigmentoTest!.modelEditor()))).not.toBeNull();
+  expect((await steps(page)).filter((s) => s === 'Ink outline')).toHaveLength(2);
+});

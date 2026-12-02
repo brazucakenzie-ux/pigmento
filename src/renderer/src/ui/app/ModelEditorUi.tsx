@@ -6,6 +6,9 @@ import type { Vec3 } from '@engine/anim/space';
 import { t, type I18nKey } from '../../i18n';
 import { Icon } from '../icons/Icon';
 import { NumberField } from '../components/Controls';
+import { ColorSwatchField } from '../components/ColorPicker';
+import { Popover } from '../components/Popover';
+import { toHex6, type RGBA } from '@engine/core/color';
 import { MenuItem } from '../components/Menu';
 import { engine } from '../state/engine';
 import { useUi } from '../state/store';
@@ -39,6 +42,10 @@ export function ModelTab() {
       <RibbonGroup label={t('group.modelMake')}>
         <ActionButton id="model.extrude" />
         <ActionButton id="model.spin" />
+      </RibbonGroup>
+      <RibbonGroup label={t('group.modelLook')}>
+        <ActionButton id="model.mirror" />
+        <ActionButton id="model.ink" />
       </RibbonGroup>
       <RibbonGroup label={t('group.modelGizmo')}>
         <ActionButton id="model.move" />
@@ -160,9 +167,50 @@ export function ModelEditorFields() {
   const part = useUi((s) => s.modelEditor?.part ?? null);
   const count = useUi((s) => s.modelEditor?.selected.length ?? 0);
   const draft = useUi((s) => s.modelEditor?.draft ?? null);
+  const color = useUi((s) => s.modelEditor?.color ?? null);
+  const look = useUi((s) => s.modelEditor?.look);
   if (draft) return <DraftFields draft={draft} />;
   if (part) return <PartFields part={part} />;
-  return <span className="opt-hint">{count > 1 ? t('model.partsSelected', { n: count }) : t('model.noPart')}</span>;
+  if (count > 1 && color)
+    return (
+      <>
+        <SwatchField label={t('model.color')} value={color} onChange={(c) => engine.modelEditor?.setColor(c)} />
+        <span className="opt-hint">{t('model.partsSelected', { n: count })}</span>
+      </>
+    );
+  return (
+    <>
+      {look?.outline ? (
+        <>
+          <span className="opt tf-field">
+            <span>{t('model.inkWidth')}</span>
+            <NumberField className="num tf-num" value={look.outlineWidth} min={0.5} max={50} decimals={1} label={t('model.inkWidth')} onChange={(v) => engine.modelEditor?.setLook({ outlineWidth: v })} onEnter={() => (document.activeElement as HTMLElement | null)?.blur()} />
+            <span className="unit">px</span>
+          </span>
+          <SwatchField label={t('model.inkColor')} value={look.outlineColor} onChange={(c) => engine.modelEditor?.setLook({ outlineColor: c })} />
+        </>
+      ) : null}
+      <span className="opt-hint">{t('model.noPart')}</span>
+    </>
+  );
+}
+
+/** A colour in the options bar: a swatch that opens the picker in a popover (Use colour 1 there too). */
+function SwatchField({ label, value, onChange }: { label: string; value: RGBA; onChange: (c: RGBA) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const primary = useUi((s) => s.colors.primary);
+  return (
+    <span className="opt">
+      <span>{label}</span>
+      <button ref={ref} type="button" className="filter-swatch" aria-label={`${label}: ${toHex6(value)}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span style={{ background: toHex6(value) }} />
+      </button>
+      <Popover anchor={ref} open={open} onClose={() => setOpen(false)} label={label} className="opt-popover">
+        <ColorSwatchField value={value} onChange={(c) => onChange({ ...c, a: 255 })} label={label} primary={primary} />
+      </Popover>
+    </span>
+  );
 }
 
 function PartFields({ part }: { part: ModelEditorPart }) {
@@ -185,6 +233,7 @@ function PartFields({ part }: { part: ModelEditorPart }) {
       {def && part.shape
         ? def.params.map((p) => field(`k${p.key}`, p.labelKey, p.unit ?? '', part.shape!.params[p.key], p.min, p.max, 0, (v) => engine.modelEditor?.reshape(part.id, { [p.key]: Math.round(v) })))
         : null}
+      <SwatchField label={t('model.color')} value={part.color} onChange={(c) => engine.modelEditor?.setColor(c)} />
       {part.profile ? <ProfileSettings settings={part.profile} onChange={(change) => engine.modelEditor?.reprofile(part.id, change)} /> : null}
     </>
   );

@@ -160,6 +160,7 @@ import {
   CopyCheck,
   Focus,
   Move3d,
+  PenLine,
   Cylinder,
   type LucideIcon,
 } from 'lucide-react';
@@ -300,6 +301,8 @@ const LUCIDE: Record<string, LucideIcon> = {
   'turn-3d': Rotate3d,
   'scale-3d': Scale3d,
   extrude: Box,
+  mirror: FlipHorizontal2,
+  ink: PenLine,
   'spin-part': Cylinder,
   camera: Video,
   'select-all': Scan,

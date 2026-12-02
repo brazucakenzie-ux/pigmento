@@ -35,6 +35,8 @@ export interface Part {
   readonly shape?: PartShape | null;
   /** The outline (extruded or spun) and settings that made its mesh, while it's still just that. */
   readonly profile?: PartProfile | null;
+  /** Shown again mirrored across the model's middle (x = 0), following every change to it. */
+  readonly mirror?: boolean;
 }
 
 /** A library shape with its settings. */
@@ -107,15 +109,27 @@ export function partFrames(m: Model): Map<string, Frame> {
   return out;
 }
 
-/** Every part's mesh in the model's space, with its part. */
-export function placedMeshes(m: Model): { part: Part; mesh: Mesh }[] {
+/** Across the model's middle: x turned round. */
+export const MIRROR_FRAME: Readonly<Frame> = [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+
+/** Every time a part shows: its frame in the model, and a mirrored part once more, mirrored. */
+export function partInstances(m: Model): { part: Part; index: number; frame: Frame; mirrored: boolean }[] {
   const frames = partFrames(m);
-  return m.parts.map((part) => ({ part, mesh: transformMesh(part.mesh, frames.get(part.id) ?? IDENTITY_FRAME) }));
+  return m.parts.flatMap((part, index) => {
+    const frame = frames.get(part.id) ?? ([...IDENTITY_FRAME] as Frame);
+    const one = { part, index, frame, mirrored: false };
+    return part.mirror ? [one, { part, index, frame: frameChain(MIRROR_FRAME, frame), mirrored: true }] : [one];
+  });
 }
 
-/** How many triangles a model draws as. */
+/** Every part's mesh in the model's space (a mirrored part's twice), with its part. */
+export function placedMeshes(m: Model): { part: Part; mesh: Mesh }[] {
+  return partInstances(m).map(({ part, frame }) => ({ part, mesh: transformMesh(part.mesh, frame) }));
+}
+
+/** How many triangles a model draws as (a mirrored part's twice). */
 export function modelTriangles(m: Model): number {
-  return m.parts.reduce((n, p) => n + meshTriangles(p.mesh), 0);
+  return m.parts.reduce((n, p) => n + meshTriangles(p.mesh) * (p.mirror ? 2 : 1), 0);
 }
 
 /** The box round a model, in its own space, or null when it has no points. */

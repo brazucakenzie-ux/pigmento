@@ -4,7 +4,7 @@ import { frameApply, frameChain, type Frame } from '../anim/frames';
 import type { Piece } from '../anim/piece';
 import { NEAR, rotation, shadeFor, type Light, type Space, type Vec3 } from '../anim/space';
 import { triangulateFace, type Mesh } from './mesh';
-import { modelBounds, modelSheet, partFrames, type Model, type Part } from './model';
+import { modelBounds, modelSheet, partInstances, type Model, type Part } from './model';
 
 /**
  * A model piece as the camera sees it at one moment: its faces cut into triangles, each corner
@@ -113,7 +113,6 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
   const ortho = opts.ortho === true;
   const near = ortho ? 0 : f * NEAR;
   const eye: Vec3 = [cx + px, cy + py, pz - f];
-  const frames = partFrames(model);
   const tris: number[] = [];
   const colors: number[] = [];
   const triParts: number[] = [];
@@ -134,11 +133,12 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
     zMax = Math.max(zMax, z);
   };
   const own = model.look.outline ? { color: model.look.outlineColor, width: model.look.outlineWidth } : null;
-  model.parts.forEach((part, partIndex) => {
+  // A mirrored part's copy is its own triangles again, as part of the same part.
+  partInstances(model).forEach(({ part, index: partIndex, frame }) => {
     // Without a light, only where the triangles are (hit tests): no colours, no ink.
     const inked = light === null ? null : (opts.inkFor?.(part) ?? own);
     const outline = inked !== null;
-    const F = frameChain(base, frames.get(part.id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
+    const F = frameChain(base, frame);
     const world = part.mesh.points.map((q) => frameApply(F, q[0], q[1], q[2]));
     // On the canvas: the camera sees x and y shrunk by its distance (null behind the near plane);
     // straight on, x and y as they are.

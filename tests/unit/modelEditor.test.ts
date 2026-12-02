@@ -3,7 +3,7 @@ import { PaintDocument } from '@engine/doc/Document';
 import { History } from '@engine/history/History';
 import { AnimationController, type AnimHost } from '@engine/anim/AnimationController';
 import { buildShape, modelFromShape } from '@engine/model/library';
-import { HOME_PLACE, type Model } from '@engine/model/model';
+import { HOME_PLACE, modelBounds, modelTriangles, type Model } from '@engine/model/model';
 import { ModelEditor } from '@engine/model/editor/ModelEditor';
 import { VIEW_ANGLES, fitView, namedView, orbit, pan, projectPoint, viewName, viewRay, zoomAt, type ModelCamera } from '@engine/model/editor/modelCamera';
 import type { Vec3 } from '@engine/anim/space';
@@ -344,5 +344,47 @@ describe('outlines in the model editor', () => {
     expect(told).toEqual(['notice.modelOutline']);
     expect(editor.cancel()).toBe(true);
     expect(editor.info().draft).toBeNull();
+  });
+});
+
+describe('mirror, colours and ink in the model editor', () => {
+  it('mirrors a part across the model’s middle, live: counted, measured, drawn and picked as that part', () => {
+    const { editor, anim, piece, history } = setup(twoBoxes());
+    front(editor);
+    editor.select(['right']);
+    const steps = history.length;
+    expect(editor.setMirror(true)).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    const m = anim.piece(piece.id)!.model!;
+    expect(m.parts[1].mirror).toBe(true);
+    expect(editor.info()).toMatchObject({ mirrored: true, part: { mirror: true } });
+    // 12 triangles a box: the right one twice.
+    expect(modelTriangles(m)).toBe(36);
+    expect(modelBounds(m)).toEqual({ min: [-170, -50, -50], max: [170, 50, 50] });
+    // Clicking the mirrored copy (on the left) selects the part.
+    editor.select([]);
+    editor.pointerDown({ x: 400 - 150, y: 300 }, 0, 2, { shift: false, space: false });
+    editor.pointerUp({ x: 400 - 150, y: 300 }, 2);
+    expect(editor.selected).toEqual(['right']);
+    // Moving it moves its copy the other way.
+    editor.setPlace('right', { ...HOME_PLACE, position: [200, 0, 0] });
+    expect(modelBounds(anim.piece(piece.id)!.model!)!.min[0]).toBe(-220);
+    expect(editor.setMirror(false)).toBe(true);
+    expect(modelTriangles(anim.piece(piece.id)!.model!)).toBe(24);
+  });
+
+  it('colours the selected parts, and turns the model’s ink on with its width and colour, each one step', () => {
+    const { editor, anim, piece, history } = setup(twoBoxes());
+    editor.select(anim.piece(piece.id)!.model!.parts.map((p) => p.id));
+    const steps = history.length;
+    expect(editor.setColor({ r: 10, g: 120, b: 200, a: 128 })).toBe(true);
+    expect(anim.piece(piece.id)!.model!.parts.map((p) => p.color)).toEqual([{ r: 10, g: 120, b: 200, a: 255 }, { r: 10, g: 120, b: 200, a: 255 }]);
+    expect(editor.setColor({ r: 10, g: 120, b: 200, a: 255 })).toBe(false);
+    expect(editor.setLook({ outline: true, outlineWidth: 4 })).toBe(true);
+    expect(editor.setLook({ outlineWidth: 400 })).toBe(true);
+    expect(anim.piece(piece.id)!.model!.look).toMatchObject({ outline: true, outlineWidth: 50 });
+    expect(history.length).toBe(steps + 3);
+    history.undo();
+    expect(anim.piece(piece.id)!.model!.look.outlineWidth).toBe(4);
   });
 });

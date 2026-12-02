@@ -36,6 +36,8 @@ const PartJson = z.object({
   color: Hex8,
   place: z.object({ position: Vec3Json, rotation: Vec3Json, scale: Vec3Json }),
   parent: z.string().min(1).max(100).nullable(),
+  /** Shown again mirrored across the model's middle (left out: no). */
+  mirror: z.boolean().default(false),
   /** The library shape and settings that made its mesh, while it's still just that shape. */
   shape: z
     .object({ id: z.enum(MODEL_SHAPES.map((s) => s.id) as [ModelShapeId, ...ModelShapeId[]]), params: z.record(z.string().max(40), num) })
@@ -73,6 +75,7 @@ export function modelToJson(m: Model): z.input<typeof ModelJson> {
         color: toHex8(p.color),
         place: { position: [...p.place.position], rotation: [...p.place.rotation], scale: [...p.place.scale] },
         parent: p.parent,
+        ...(p.mirror ? { mirror: true } : {}),
         shape: p.shape ? { id: p.shape.id, params: { ...p.shape.params } } : null,
         profile: p.profile ? profileToJson(p.profile) : null,
         points: p.mesh.points.flat(),
@@ -132,6 +135,7 @@ export function modelFromJson(j: ModelJsonT): { model: Model } | { problem: stri
       parent: p.parent,
       shape: def ? { id: def.id, params: shapeParams(def, p.shape!.params) } : null,
       ...(p.profile ? { profile: profileFromJson(p.profile) } : {}),
+      ...(p.mirror ? { mirror: true } : {}),
     });
   }
   const outlineColor = color(j.look.outlineColor);

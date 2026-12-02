@@ -128,6 +128,19 @@ export function reprofilePart(model: Model, id: string, change: Partial<Omit<Ext
   };
 }
 
+/** Parts mirrored across the model's middle, or not. */
+export function mirrorParts(model: Model, ids: readonly string[], on: boolean): Model {
+  const chosen = new Set(ids);
+  return { ...model, parts: model.parts.map((p) => (chosen.has(p.id) && (p.mirror === true) !== on ? { ...p, mirror: on } : p)) };
+}
+
+/** Parts given a colour (their faces with colours of their own keep them). */
+export function colorParts(model: Model, ids: readonly string[], color: RGBA): Model {
+  const chosen = new Set(ids);
+  const same = (a: RGBA, b: RGBA) => a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
+  return { ...model, parts: model.parts.map((p) => (chosen.has(p.id) && !same(p.color, color) ? { ...p, color: { ...color } } : p)) };
+}
+
 /** Each part's box in the model's space (its mesh where it's placed), by id. */
 export function partBoxes(model: Model): Map<string, { min: Vec3; max: Vec3 }> {
   const frames = partFrames(model);
