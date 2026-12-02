@@ -701,7 +701,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
 
 **Stop 9B — The model editor: parts and profiles**
 - [x] 9.7 The editor: Edit model opens it over the canvas, with a view to turn, pan and zoom; Front, Side, Top and Perspective; a ground grid and axes; Done and Esc; undo for every change (+ e2e)
-- [ ] 9.8 Parts: add from the library; select, move, turn and scale with a gizmo or by numbers, snapping to the grid and to other parts; duplicate, delete and name them; the parts list (+ unit tests, e2e)
+- [x] 9.8 Parts: add from the library; select, move, turn and scale with a gizmo or by numbers, snapping to the grid and to other parts; duplicate, delete and name them; the parts list (+ unit tests, e2e)
 - [ ] 9.9 Profiles: extrude an outline (thickness and bevel) or spin a half-outline (sides and angle), from a shape or pen path on a shape layer, or drawn in the editor (+ unit tests, e2e)
 - [ ] 9.10 Mirror, live as you edit, across the model's middle; colours per part; ink outlines on or off (+ e2e)
 - [ ] 9.11 Moving parts: a part's pivot, and keyframes and spin for a part (a propeller), shown in the timeline under its model (+ unit tests, e2e)

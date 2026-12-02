@@ -85,8 +85,9 @@ function setup(model: Model) {
   anim.namer = (n) => `Model ${n}`;
   const p = anim.addModel(model, doc.layers[0].id, { x: 400, y: 300 })!;
   let changes = 0;
-  const editor = new ModelEditor({ anim, doc, editorChanged: () => void changes++ }, p.id, W, H);
-  return { doc, anim, history, editor, piece: p, changes: () => changes };
+  const told: string[] = [];
+  const editor = new ModelEditor({ anim, doc, editorChanged: () => void changes++, notify: (_k, key) => void told.push(key) }, p.id, W, H);
+  return { doc, anim, history, editor, piece: p, changes: () => changes, told };
 }
 
 /** A box in the middle and a smaller one well to its right. */
@@ -160,5 +161,118 @@ describe('the model editor', () => {
     // Undoing the model itself.
     history.undo();
     expect(editor.refresh()).toBe(false);
+  });
+});
+
+/** Straight on from the front, 1 view pixel a model pixel, the model's origin in the middle (400, 300). */
+function front(editor: ModelEditor) {
+  editor.camera = { ...VIEW_ANGLES.front, scale: 1, target: [0, 0, 0] };
+}
+
+function drag(editor: ModelEditor, from: { x: number; y: number }, to: { x: number; y: number }, ctrl = false) {
+  editor.pointerDown(from, 0, 3, { shift: false, space: false });
+  editor.pointerMove({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, 3, { ctrl });
+  editor.pointerMove(to, 3, { ctrl });
+  editor.pointerUp(to, 3);
+}
+
+describe('editing parts in the model editor', () => {
+  it('adds a library part in the middle of the view, on the grid, selected, in one undo step', () => {
+    const { editor, history, anim, piece } = setup(twoBoxes());
+    editor.camera = { ...editor.camera, target: [33, -9, 52] };
+    const steps = history.length;
+    expect(editor.addPart('cone', 'Cone', { sides: 6 })).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    const m = anim.piece(piece.id)!.model!;
+    const cone = m.parts[2];
+    expect(cone).toMatchObject({ name: 'Cone', shape: { id: 'cone' } });
+    expect(cone.place.position).toEqual([40, -0, 60]);
+    expect(editor.selected).toEqual([cone.id]);
+    history.undo();
+    expect(editor.refresh()).toBe(true);
+    expect(editor.selected).toEqual([]);
+  });
+
+  it('duplicates the selected parts a grid step over, deletes them, but never the last one', () => {
+    const { editor, anim, piece, told } = setup(twoBoxes());
+    editor.select(['right']);
+    expect(editor.duplicate()).toBe(true);
+    const m = anim.piece(piece.id)!.model!;
+    expect(m.parts).toHaveLength(3);
+    expect(m.parts[2].place.position).toEqual([170, 0, 0]);
+    expect(editor.selected).toEqual([m.parts[2].id]);
+    expect(editor.deleteSelected()).toBe(true);
+    expect(anim.piece(piece.id)!.model!.parts).toHaveLength(2);
+    editor.select(anim.piece(piece.id)!.model!.parts.map((p) => p.id));
+    expect(editor.deleteSelected()).toBe(false);
+    expect(told).toEqual(['notice.modelLastPart']);
+  });
+
+  it('renames, places by numbers and reshapes, each one step, and the same place again is no step', () => {
+    const { editor, history, anim, piece } = setup(twoBoxes());
+    const box = anim.piece(piece.id)!.model!.parts[0].id;
+    expect(editor.rename(box, 'Hull')).toBe(true);
+    const place = { position: [5, 6, 7] as Vec3, rotation: [0, 0.5, 0] as Vec3, scale: [1, 2, 1] as Vec3 };
+    expect(editor.setPlace(box, place)).toBe(true);
+    const steps = history.length;
+    expect(editor.setPlace(box, place)).toBe(false);
+    expect(history.length).toBe(steps);
+    expect(editor.reshape(box, { width: 300 })).toBe(true);
+    const part = anim.piece(piece.id)!.model!.parts[0];
+    expect(part).toMatchObject({ name: 'Hull', place, shape: { params: expect.objectContaining({ width: 300 }) } });
+    expect(history.length).toBe(steps + 1);
+  });
+
+  it('moves a part along an arrow: on the grid, to another part’s side when near it, or freely with Ctrl; one step', () => {
+    const { editor, history, anim, piece } = setup(twoBoxes());
+    front(editor);
+    const box = anim.piece(piece.id)!.model!.parts[0].id;
+    editor.select([box]);
+    const steps = history.length;
+    // The X arrow runs from the middle (400, 300) to the right.
+    drag(editor, { x: 470, y: 300 }, { x: 507, y: 300 });
+    expect(history.length).toBe(steps + 1);
+    expect(anim.piece(piece.id)!.model!.parts[0].place.position[0]).toBe(40);
+    history.undo();
+    drag(editor, { x: 470, y: 300 }, { x: 507, y: 300 }, true);
+    expect(anim.piece(piece.id)!.model!.parts[0].place.position[0]).toBeCloseTo(37, 6);
+    history.undo();
+    // The right box's left side is at x = 130: the box's right side (50) snaps to it from 3 px away.
+    drag(editor, { x: 470, y: 300 }, { x: 547, y: 300 });
+    expect(anim.piece(piece.id)!.model!.parts[0].place.position[0]).toBeCloseTo(80, 6);
+  });
+
+  it('turns a part round a ring in 15° steps, and stretches it along its own axis', () => {
+    const { editor, anim, piece } = setup(twoBoxes());
+    front(editor);
+    const box = anim.piece(piece.id)!.model!.parts[0].id;
+    editor.select([box]);
+    editor.setTool('turn');
+    // The ring round Z (towards you), a quarter turn clockwise on the view.
+    const r = 78 / Math.SQRT2;
+    drag(editor, { x: 400 + r, y: 300 - r }, { x: 400 + r + 2, y: 300 + r });
+    const turned = anim.piece(piece.id)!.model!.parts[0].place.rotation;
+    expect(turned[2]).toBeCloseTo(Math.PI / 2, 9);
+    expect(turned[0]).toBeCloseTo(0, 9);
+    editor.setTool('scale');
+    editor.setPlace(box, { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] });
+    drag(editor, { x: 490, y: 300 }, { x: 580, y: 300 });
+    expect(anim.piece(piece.id)!.model!.parts[0].place.scale).toEqual([2, 1, 1]);
+  });
+
+  it('puts a part back when the drag is given up (Esc), and a click on the gizmo is no step', () => {
+    const { editor, history, anim, piece } = setup(twoBoxes());
+    front(editor);
+    const box = anim.piece(piece.id)!.model!.parts[0].id;
+    editor.select([box]);
+    const steps = history.length;
+    editor.pointerDown({ x: 470, y: 300 }, 0, 4, { shift: false, space: false });
+    editor.pointerMove({ x: 550, y: 300 }, 4);
+    expect(editor.shown!.parts[0].place.position[0]).toBe(80);
+    expect(editor.cancel()).toBe(true);
+    expect(editor.shown!.parts[0].place.position[0]).toBe(0);
+    drag(editor, { x: 470, y: 300 }, { x: 471, y: 300 });
+    expect(history.length).toBe(steps);
+    expect(editor.selected).toEqual([box]);
   });
 });

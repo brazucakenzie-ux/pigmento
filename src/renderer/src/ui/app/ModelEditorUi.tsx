@@ -1,13 +1,20 @@
-import { t } from '../../i18n';
+import { useEffect, useRef, useState } from 'react';
+import { MODEL_SHAPES, modelShape } from '@engine/model/library';
+import type { PartPlace } from '@engine/model/model';
+import type { ModelEditorPart } from '@engine/model/editor/ModelEditor';
+import type { Vec3 } from '@engine/anim/space';
+import { t, type I18nKey } from '../../i18n';
 import { Icon } from '../icons/Icon';
+import { NumberField } from '../components/Controls';
+import { MenuItem } from '../components/Menu';
 import { engine } from '../state/engine';
 import { useUi } from '../state/store';
-import { ActionButton, RibbonGroup } from './RibbonButton';
+import { ActionButton, MenuButton, RibbonGroup } from './RibbonButton';
 
 /**
  * The model editor's chrome: the Model tab (the ribbon while it's open), the parts list in the
- * side panel, and the options bar. The editor itself (the view, picking, every change) is the
- * engine's ModelEditor.
+ * side panel, and the options bar with the selected part's numbers. The editor itself (the view,
+ * picking, the gizmo, every change) is the engine's ModelEditor.
  */
 
 /** The Model tab: the only tab while the model editor is open. */
@@ -16,6 +23,27 @@ export function ModelTab() {
     <>
       <RibbonGroup label={t('group.modelEditor')}>
         <ActionButton id="model.done" />
+      </RibbonGroup>
+      <RibbonGroup label={t('group.modelParts')}>
+        <MenuButton label={t('model.addPart')} icon="plus" variant="large">
+          {(close) =>
+            MODEL_SHAPES.map((s) => <MenuItem key={s.id} label={t(s.labelKey)} icon="box" close={close} onSelect={() => engine.modelEditor?.addPart(s.id, t(s.labelKey))} />)
+          }
+        </MenuButton>
+        <div className="rb-stack">
+          <ActionButton id="model.duplicate" variant="small" />
+          <ActionButton id="model.delete" variant="small" />
+          <ActionButton id="model.rename" variant="small" />
+        </div>
+      </RibbonGroup>
+      <RibbonGroup label={t('group.modelGizmo')}>
+        <ActionButton id="model.move" />
+        <ActionButton id="model.turn" />
+        <ActionButton id="model.scale" />
+        <div className="rb-stack rb-fields">
+          <ActionButton id="model.snap" variant="small" />
+          <GridField />
+        </div>
       </RibbonGroup>
       <RibbonGroup label={t('group.modelView')}>
         <ActionButton id="model.viewFront" />
@@ -28,10 +56,23 @@ export function ModelTab() {
   );
 }
 
-/** The model's parts, in order; click one to select it (Shift or Ctrl adds it to the selection). */
+/** The grid's spacing (what moves snap to). */
+function GridField() {
+  const grid = useUi((s) => s.modelEditor?.grid ?? 20);
+  return (
+    <span className="opt tf-field" data-tip={t('model.gridTip')}>
+      <span>{t('model.grid')}</span>
+      <NumberField className="num tf-num" value={grid} min={1} max={1000} label={t('model.grid')} onChange={(v) => engine.modelEditor?.setGrid(v)} />
+      <span className="unit">px</span>
+    </span>
+  );
+}
+
+/** The model's parts, in order; click one to select it (Shift or Ctrl adds it), double-click or F2 to rename it. */
 export function PartsPanel() {
   const parts = useUi((s) => s.modelEditor?.parts ?? []);
   const selected = useUi((s) => s.modelEditor?.selected ?? []);
+  const renaming = useUi((s) => s.partRename);
   const pick = (id: string, add: boolean) => {
     const ed = engine.modelEditor;
     if (!ed) return;
@@ -42,25 +83,102 @@ export function PartsPanel() {
     <ul className="parts-list" aria-label={t('panel.parts')}>
       {parts.map((p) => (
         <li key={p.id}>
-          <button type="button" className={selected.includes(p.id) ? 'selected' : ''} aria-pressed={selected.includes(p.id)} onClick={(e) => pick(p.id, e.shiftKey || e.ctrlKey)}>
-            <Icon name="box" size={14} />
-            <span className="part-name">{p.name}</span>
-          </button>
+          {renaming === p.id ? (
+            <RenameField id={p.id} name={p.name} />
+          ) : (
+            <button
+              type="button"
+              className={selected.includes(p.id) ? 'selected' : ''}
+              aria-pressed={selected.includes(p.id)}
+              onClick={(e) => pick(p.id, e.shiftKey || e.ctrlKey)}
+              onDoubleClick={() => useUi.setState({ partRename: p.id })}
+            >
+              <Icon name="box" size={14} />
+              <span className="part-name">{p.name}</span>
+            </button>
+          )}
         </li>
       ))}
     </ul>
   );
 }
 
-/** The options bar while the model editor is open. */
-export function ModelEditorBar() {
+/** A part's name being typed: Enter (or leaving it) keeps it, Esc doesn't. */
+function RenameField({ id, name }: { id: string; name: string }) {
+  const [value, setValue] = useState(name);
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (keep: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (keep && value.trim() && value !== name) engine.modelEditor?.rename(id, value);
+    useUi.setState({ partRename: null });
+  };
+  return (
+    <input
+      ref={ref}
+      className="text-input part-rename"
+      aria-label={t('model.partName')}
+      value={value}
+      maxLength={200}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finish(true);
+        else if (e.key === 'Escape') finish(false);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    />
+  );
+}
+
+const DEG = 180 / Math.PI;
+
+/** The options bar's name while the model editor is open. */
+export function ModelEditorTitle() {
   const name = useUi((s) => s.modelEditor?.name ?? '');
   return (
-    <div className="optionsbar" role="toolbar" aria-label={t('a11y.toolOptions')}>
-      <span className="tool-name">
-        <Icon name="cone" size={18} />
-        {t('modelEditor.title', { name })}
-      </span>
-    </div>
+    <span className="tool-name">
+      <Icon name="cone" size={18} />
+      {t('modelEditor.title', { name })}
+    </span>
+  );
+}
+
+/** The options bar's fields while the model editor is open: the selected part's place and settings by numbers. */
+export function ModelEditorFields() {
+  const part = useUi((s) => s.modelEditor?.part ?? null);
+  const count = useUi((s) => s.modelEditor?.selected.length ?? 0);
+  if (part) return <PartFields part={part} />;
+  return <span className="opt-hint">{count > 1 ? t('model.partsSelected', { n: count }) : t('model.noPart')}</span>;
+}
+
+function PartFields({ part }: { part: ModelEditorPart }) {
+  const place = part.place;
+  const set = (change: Partial<PartPlace>) => engine.modelEditor?.setPlace(part.id, { ...place, ...change });
+  const with3 = (v: Vec3, i: number, x: number): Vec3 => v.map((c, k) => (k === i ? x : c)) as Vec3;
+  const field = (key: string, label: I18nKey, unit: string, value: number, min: number, max: number, decimals: number, change: (v: number) => void) => (
+    <span className="opt tf-field" key={key}>
+      <span>{t(label)}</span>
+      <NumberField className="num tf-num" value={Math.round(value * 10 ** decimals) / 10 ** decimals} min={min} max={max} decimals={decimals} label={t(label)} onChange={change} onEnter={() => (document.activeElement as HTMLElement | null)?.blur()} />
+      <span className="unit">{unit}</span>
+    </span>
+  );
+  const def = part.shape ? modelShape(part.shape.id) : undefined;
+  return (
+    <>
+      {(['x', 'y', 'z'] as const).map((a, i) => field(`p${a}`, `model.pos.${a}` as I18nKey, 'px', place.position[i], -100000, 100000, 1, (v) => set({ position: with3(place.position, i, v) })))}
+      {(['tilt', 'turn', 'spin'] as const).map((a, i) => field(`r${a}`, `model.rot.${a}` as I18nKey, '°', place.rotation[i] * DEG, -36000, 36000, 1, (v) => set({ rotation: with3(place.rotation, i, v / DEG) })))}
+      {(['x', 'y', 'z'] as const).map((a, i) => field(`s${a}`, `model.scale.${a}` as I18nKey, '%', place.scale[i] * 100, -100000, 100000, 1, (v) => set({ scale: with3(place.scale, i, Math.abs(v) < 1 ? (v < 0 ? -0.01 : 0.01) : v / 100) })))}
+      {def && part.shape
+        ? def.params.map((p) => field(`k${p.key}`, p.labelKey, p.unit ?? '', part.shape!.params[p.key], p.min, p.max, 0, (v) => engine.modelEditor?.reshape(part.id, { [p.key]: Math.round(v) })))
+        : null}
+    </>
   );
 }

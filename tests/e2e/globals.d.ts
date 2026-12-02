@@ -57,7 +57,8 @@ export interface PigmentoTestHook {
   animateSelection(keepOriginal?: boolean): boolean;
   addModel(shape: string, params?: Record<string, number>, outline?: boolean): string | null;
   exportFrameCanvas(frame: number): OffscreenCanvas;
-  modelEditor(): { pieceId: string; name: string; view: 'front' | 'side' | 'top' | 'perspective' | null; parts: { id: string; name: string; parent: string | null }[]; selected: string[]; grid: number; camera: { yaw: number; pitch: number; scale: number; target: [number, number, number]; ortho: boolean } } | null;
+  modelEditor(): { pieceId: string; name: string; view: 'front' | 'side' | 'top' | 'perspective' | null; parts: { id: string; name: string; parent: string | null }[]; selected: string[]; part: { id: string; name: string; place: { position: number[]; rotation: number[]; scale: number[] }; shape: { id: string; params: Record<string, number> } | null } | null; tool: 'move' | 'turn' | 'scale'; snap: boolean; grid: number; camera: { yaw: number; pitch: number; scale: number; target: [number, number, number]; ortho: boolean } } | null;
+  editorGizmo(): { centre: { x: number; y: number }; tips: { x: number; y: number }[] } | null;
   editorPoint(x: number, y: number, z: number): { x: number; y: number; z: number } | null;
   editorPixel(x: number, y: number): Promise<{ r: number; g: number; b: number; a: number }>;
   modelInfo(id: string): { shape: string | null; params: Record<string, number> | null; color: { r: number; g: number; b: number; a: number }; look: { outline: boolean; outlineColor: { r: number; g: number; b: number; a: number }; outlineWidth: number }; sheet: { x: number; y: number; w: number; h: number }; origin: { x: number; y: number } } | null;

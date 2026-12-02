@@ -124,3 +124,92 @@ test('double-clicking a model opens its editor, Done goes back, and undo follows
   await expect.poll(() => editor(page)).toBeNull();
   expect((await page.evaluate(() => window.__pigmentoTest!.anim())).pieces).toHaveLength(0);
 });
+
+/** Open the editor on a new box model (from the Animate tool's options bar). */
+async function editBox(page: Page): Promise<string> {
+  const id = (await page.evaluate(() => window.__pigmentoTest!.addModel('box', { width: 100, height: 100, depth: 100 })))!;
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('a');
+  await page.locator('.optionsbar').getByRole('button', { name: 'Edit model' }).click();
+  await expect(page.getByRole('tab', { name: 'Model' })).toBeVisible();
+  return id;
+}
+
+const steps = (page: Page) => page.locator('.history-list button').allTextContents();
+
+test('parts: add from the library, place by numbers or with the gizmo, duplicate, rename, reshape and delete, each one undo step', async () => {
+  const { page } = h;
+  await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const parts = page.getByRole('list', { name: 'Parts' });
+  const bar = page.locator('.optionsbar');
+
+  // Add a cone: it's selected, in the list, and its numbers are in the options bar.
+  await ribbon.getByRole('button', { name: 'Add part' }).click();
+  await page.getByRole('menuitem', { name: 'Cone' }).click();
+  await expect(parts.getByRole('button')).toHaveText(['box', 'Cone']);
+  await expect(parts.getByRole('button', { name: 'Cone' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await steps(page)).toContain('Add part');
+
+  // By numbers: X 160.
+  await bar.getByRole('textbox', { name: 'X', exact: true }).fill('160');
+  await bar.getByRole('textbox', { name: 'X', exact: true }).press('Enter');
+  expect((await editor(page))!.part!.place.position[0]).toBe(160);
+  expect(await steps(page)).toContain('Place part');
+
+  // Its settings as a library shape: 5 sides.
+  await bar.getByRole('textbox', { name: 'Sides' }).fill('5');
+  await bar.getByRole('textbox', { name: 'Sides' }).press('Enter');
+  expect((await editor(page))!.part!.shape!.params.sides).toBe(5);
+  expect(await steps(page)).toContain('Change part');
+
+  // With the gizmo, from the front: the X arrow drags it right, snapped to the 20 px grid.
+  await page.keyboard.press('1');
+  const g = (await page.evaluate(() => window.__pigmentoTest!.editorGizmo()))!;
+  const box = (await page.locator('.canvas-host').boundingBox())!;
+  const scale = (await editor(page))!.camera.scale;
+  const from = { x: box.x + (g.centre.x + g.tips[0].x) / 2, y: box.y + g.centre.y };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 47 * scale, from.y, { steps: 6 });
+  await page.mouse.up();
+  expect((await editor(page))!.part!.place.position[0]).toBe(200);
+  expect(await steps(page)).toContain('Move part');
+
+  // E and R pick turning and scaling; W moving again.
+  await page.keyboard.press('e');
+  await expect(ribbon.getByRole('button', { name: 'Turn' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('r');
+  await expect(ribbon.getByRole('button', { name: 'Scale' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('w');
+  await expect(ribbon.getByRole('button', { name: 'Move' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Ctrl+D copies it a grid step over; F2 renames the copy; Delete takes it out.
+  await page.keyboard.press('Control+d');
+  await expect(parts.getByRole('button')).toHaveText(['box', 'Cone', 'Cone']);
+  expect((await editor(page))!.part!.place.position[0]).toBe(220);
+  await page.keyboard.press('F2');
+  const name = parts.getByRole('textbox', { name: 'Part name' });
+  await name.fill('Nose');
+  await name.press('Enter');
+  await expect(parts.getByRole('button')).toHaveText(['box', 'Cone', 'Nose']);
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Delete');
+  await expect(parts.getByRole('button')).toHaveText(['box', 'Cone']);
+
+  // The last part can't go.
+  await parts.getByRole('button', { name: 'box' }).click();
+  await parts.getByRole('button', { name: 'Cone' }).click({ modifiers: ['Shift'] });
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.toast', { hasText: 'A model needs at least one part.' })).toBeVisible();
+
+  // Every change was its own step, and they stay after Done.
+  const all = await steps(page);
+  for (const s of ['Add part', 'Place part', 'Change part', 'Move part', 'Duplicate part', 'Rename part', 'Delete part']) expect(all).toContain(s);
+  await page.keyboard.press('Control+z');
+  await expect(parts.getByRole('button')).toHaveText(['box', 'Cone', 'Nose']);
+  await page.keyboard.press('Escape');
+  expect(await editor(page)).toBeNull();
+  expect(await steps(page)).toEqual(all);
+});

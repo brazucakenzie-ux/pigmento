@@ -17,7 +17,7 @@ import { SelectedShapeParams, ShapeOption, ShapeToolParams } from './ShapeGaller
 import { BrushPicker } from './BrushPicker';
 import { CameraField, LightFields } from './CameraField';
 import { TrailButton } from './TrailOptions';
-import { ModelEditorBar } from './ModelEditorUi';
+import { ModelEditorFields, ModelEditorTitle } from './ModelEditorUi';
 import { SpinButton } from './SpinOptions';
 import { EASINGS, type Easing } from '@engine/anim/interpolate';
 import { BACKS, REPEATS, repeatAxes, type Back, type Follow, type Repeat } from '@engine/anim/piece';
@@ -944,7 +944,15 @@ export function OptionsBar() {
   const shapeLayer = useUi((s) => findKind(s.layers.tree, s.layers.activeId)) === 'vector';
   const editing = useUi((s) => s.modelEditor !== null);
   const tool = toolRegistry.get(toolId);
-  if (editing) return <ModelEditorBar />;
+  if (editing)
+    return (
+      <div className="optionsbar" role="toolbar" aria-label={t('a11y.toolOptions')}>
+        <ModelEditorTitle />
+        <OptionScroller>
+          <ModelEditorFields />
+        </OptionScroller>
+      </div>
+    );
   if (!tool) return <div className="optionsbar" />;
   const visible = tool.id === 'move' && !shapeLayer ? [] : tool.options.filter((o) => (!o.visibleIf || o.visibleIf(values)) && !(simple && o.advanced));
   const attached = attachedUnitKeys(visible);

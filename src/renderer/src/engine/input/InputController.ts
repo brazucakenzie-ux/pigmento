@@ -284,7 +284,8 @@ export class InputController {
       return;
     }
     if (engine.modelEditor) {
-      engine.modelEditor.pointerMove(sp, e.pointerId);
+      engine.modelEditor.pointerMove(sp, e.pointerId, { ctrl: e.ctrlKey || e.metaKey });
+      this.refreshCursor(sp);
       return;
     }
     if (this.panning && e.pointerId === this.panning.id) {

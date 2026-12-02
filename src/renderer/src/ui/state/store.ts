@@ -118,6 +118,8 @@ export interface UiState {
   animation: AnimationInfo;
   /** The model editor, while it's open. */
   modelEditor: ModelEditorInfo | null;
+  /** The part whose name is being typed in the parts list. */
+  partRename: string | null;
   /** Bumped when personal brushes change (pickers re-read the library). */
   brushLibrary: number;
   patterns: PatternInfo[];
@@ -163,6 +165,7 @@ export const useUi = create<UiState>(() => ({
   symmetry: { mode: 'off', segments: 6, center: null },
   reference: null,
   modelEditor: null,
+  partRename: null,
   animation: { fps: 12, length: 24, loop: 'loop', frame: 0, pieces: [], selectedId: null, current: null, playing: false, cels: {}, celLoops: {}, paintOnPiece: false, camera: { x: 0, y: 0, strength: 50 }, light: { angle: -30, height: 45 }, cameraSelected: false, cameraKeys: [], cameraMove: null, shapes: [] },
   brushLibrary: 0,
   patterns: [],

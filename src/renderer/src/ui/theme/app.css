@@ -3561,3 +3561,7 @@ dialog.tour::backdrop {
     color: HighlightText;
   }
 }
+.parts-list .part-rename {
+  width: 100%;
+  height: 28px;
+}

@@ -373,6 +373,11 @@ export function installTestHook(): void {
       const ed = engine.modelEditor;
       return ed ? { ...ed.info(), camera: { ...ed.camera, target: [...ed.camera.target] as [number, number, number] } } : null;
     },
+    /** The model editor's gizmo on its view (CSS px): its middle and each axis's tip; null with nothing selected. */
+    editorGizmo: () => {
+      const g = engine.modelEditor?.gizmo();
+      return g ? { centre: { ...g.shape.centre }, tips: g.shape.axes.map((x) => ({ ...x.tip })) } : null;
+    },
     /** Where a model point shows in the model editor's view (CSS px from the view's top left). */
     editorPoint: (x: number, y: number, z: number) => {
       const ed = engine.modelEditor;
