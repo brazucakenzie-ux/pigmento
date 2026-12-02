@@ -206,6 +206,17 @@ export class InputController {
     }
     if (this.toolPointer !== null || this.panning || this.canvasDrag || this.guideDrag) return;
     const sp = this.local(e);
+    const editor = engine.modelEditor;
+    if (editor) {
+      e.preventDefault();
+      this.capture(e.pointerId);
+      this.el.focus({ preventScroll: true });
+      // Clicks in the editor don't count towards the picture's double-clicks.
+      this.lastDown = null;
+      editor.pointerDown(sp, e.button, e.pointerId, { shift: e.shiftKey, space: this.spaceDown });
+      this.refreshCursor(sp);
+      return;
+    }
 
     if (e.button === 1 || (this.spaceDown && e.button === 0)) {
       e.preventDefault();
@@ -247,6 +258,13 @@ export class InputController {
     // Touching the picture stops playback, so it holds still under the tool.
     engine.anim.stop();
     engine.activeTool.pointerDown(engine, te);
+    // A double-click that opened the model editor: the press is the editor's now, not the tool's,
+    // and the picture's next click starts counting afresh.
+    if (engine.modelEditor) {
+      this.toolPointer = null;
+      this.toolPointerType = null;
+      this.lastDown = null;
+    }
     engine.requestRender();
   };
 
@@ -263,6 +281,10 @@ export class InputController {
     if (this.pinch && this.touches.has(e.pointerId)) {
       this.touches.set(e.pointerId, sp);
       this.updatePinch();
+      return;
+    }
+    if (engine.modelEditor) {
+      engine.modelEditor.pointerMove(sp, e.pointerId);
       return;
     }
     if (this.panning && e.pointerId === this.panning.id) {
@@ -325,6 +347,13 @@ export class InputController {
         return;
       }
     }
+    const editor = this.engine.modelEditor;
+    if (editor) {
+      editor.pointerUp(this.local(e), e.pointerId);
+      if (this.el.hasPointerCapture(e.pointerId)) this.el.releasePointerCapture(e.pointerId);
+      this.refreshCursor(this.local(e));
+      return;
+    }
     if (this.panning && e.pointerId === this.panning.id) {
       this.panning = null;
       this.refreshCursor();
@@ -380,6 +409,7 @@ export class InputController {
   }
 
   private onCancel = (e: PointerEvent): void => {
+    this.engine.modelEditor?.cancel();
     this.touches.delete(e.pointerId);
     if (this.touches.size < 2) this.pinch = null;
     if (this.panning?.id === e.pointerId) this.panning = null;
@@ -412,6 +442,11 @@ export class InputController {
     const engine = this.engine;
     const sp = this.local(e);
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? engine.view.height : 1;
+    // The model editor zooms with the wheel, with or without Ctrl.
+    if (engine.modelEditor) {
+      engine.modelEditor.wheel(sp, e.deltaY * unit);
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       // Ctrl+wheel and touchpad pinch zoom around the pointer.
       const factor = Math.exp((-e.deltaY * unit) / 300);
@@ -470,6 +505,7 @@ export class InputController {
   /** Pick the CSS cursor for the current state and hover point. */
   refreshCursor(sp?: Point): void {
     const engine = this.engine;
+    if (engine.modelEditor) return engine.setCursor(engine.modelEditor.busy ? 'grabbing' : this.spaceDown ? 'grab' : 'default');
     if (this.panning) return engine.setCursor('grabbing');
     if (this.spaceDown) return engine.setCursor('grab');
     if (sp) {

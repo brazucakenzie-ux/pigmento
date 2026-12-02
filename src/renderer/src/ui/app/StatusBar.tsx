@@ -17,13 +17,15 @@ function formatZoom(z: number): string {
 export function StatusBar() {
   const toolId = useUi((s) => s.tool);
   const hintOverride = useUi((s) => s.hint);
+  const editing = useUi((s) => s.modelEditor !== null);
   const cursor = useUi((s) => s.cursor);
   const sel = useUi((s) => s.selection.bounds);
   const doc = useUi((s) => s.doc);
   const drag = useUi((s) => s.canvasDrag);
   const zoom = useUi((s) => s.view.zoom);
   const tool = toolRegistry.get(toolId);
-  const hint = hintOverride ?? tool?.hintKey;
+  // The model editor has its own hint (the picture's tools don't work in it).
+  const hint = editing ? 'modelEditor.hint' : (hintOverride ?? tool?.hintKey);
   const slider = ((Math.log(zoom) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 1000;
   const size = drag ?? { w: doc.width, h: doc.height };
   return (

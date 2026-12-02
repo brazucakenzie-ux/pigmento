@@ -656,11 +656,15 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - A CPU renderer gives the same pixels, within a small tolerance, for saving flat images and for the tests.
 - **Limits** (proposed for 9A): up to 50,000 triangles a model and 200,000 in a picture; textures up to 4096 px.
 - **Saving** (proposed for 9A): `.pigm` version 6 when a picture has models, with each model's mesh as JSON and its textures as PNG. Pictures without models save as before.
-- **The editor** (proposed for 9B):
+- **The editor** (agreed for 9B on 2026-12-02: "Yes, as proposed"):
   - Edit model (or double-clicking a model) opens the editor over the canvas for that model.
   - You turn the view with the right mouse button, pan with the middle button and zoom with the wheel. There are Front, Side, Top and Perspective views, a ground grid and axes.
-  - Beside the view are the parts list and an options bar for the tool. Done or Esc goes back to the picture.
-  - Every change is one undo step.
+  - While it's open, the ribbon has only a Model tab with the editor's tools (Add part, Extrude, Spin, Mirror). The side panels show the parts list, and the options bar the tool's settings. Done or Esc goes back to the picture.
+  - Extrude and Spin take an outline from a shape layer, or one clicked out in the editor like the Pen.
+  - **Undo** (agreed: "Keep each step"): every change is one undo step, and the steps stay separate in the picture's history after Done.
+  - **Moving parts** (agreed: "Gizmo + W/E/R"): arrows, rings and boxes on the selected part; W, E and R switch between move, turn and scale; exact numbers in the options bar; snapping to the grid and to other parts, with Ctrl to drag freely.
+  - **Part moves** (agreed: "Like pieces"): in the editor, a part's keyframe button keys it at the frame shown; after that, moving it at a frame keys it there. Spin forever works as for pieces. Parts with moves get rows under their model in the timeline.
+  - The editor's keys work only while it's open (they never clash with the tools' letters); saving, undo, the timeline and help keep theirs.
 - **Code** (proposed for 9A): the engine's `model/` holds meshes, the shape library, editing operations, unwrapping, and glTF and OBJ. `render/ModelRenderer` draws on the GPU. The editor is a mode of the canvas in the engine, with its chrome in `ui/`.
 - **AI assistants** (proposed for 9E): tools to make and edit models, kept few. Since 1.4.1, assistants have 41 tools, already one over Cursor's long-documented 40.
 - **Left out of 1.5.0** (proposed):
@@ -696,7 +700,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - The story test makes the cone red: in a few GIF frames the palette made light grey smoke slightly blue, so it read as the clay-coloured cone.
 
 **Stop 9B — The model editor: parts and profiles**
-- [ ] 9.7 The editor: Edit model opens it over the canvas, with a view to turn, pan and zoom; Front, Side, Top and Perspective; a ground grid and axes; Done and Esc; undo for every change (+ e2e)
+- [x] 9.7 The editor: Edit model opens it over the canvas, with a view to turn, pan and zoom; Front, Side, Top and Perspective; a ground grid and axes; Done and Esc; undo for every change (+ e2e)
 - [ ] 9.8 Parts: add from the library; select, move, turn and scale with a gizmo or by numbers, snapping to the grid and to other parts; duplicate, delete and name them; the parts list (+ unit tests, e2e)
 - [ ] 9.9 Profiles: extrude an outline (thickness and bevel) or spin a half-outline (sides and angle), from a shape or pen path on a shape layer, or drawn in the editor (+ unit tests, e2e)
 - [ ] 9.10 Mirror, live as you edit, across the model's middle; colours per part; ink outlines on or off (+ e2e)

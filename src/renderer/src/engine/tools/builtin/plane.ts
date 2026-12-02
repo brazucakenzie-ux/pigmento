@@ -219,6 +219,11 @@ export default registerTool({
       const top = pieceAt(visiblePieces(ctx), ctx.anim.scene(), e);
       if (top && top.id !== piece.id) hit = null;
     }
+    // Double-click a model: its editor.
+    if (e.detail === 2 && (!hit || hit.kind === 'body')) {
+      const over = pieceAt(visiblePieces(ctx), ctx.anim.scene(), e);
+      if (over?.model && ctx.openModelEditor(over.id)) return;
+    }
     if (!hit) {
       piece = pieceAt(visiblePieces(ctx), ctx.anim.scene(), e);
       ctx.anim.select(piece?.id ?? null);

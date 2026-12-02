@@ -12,7 +12,7 @@ import { closeDialog, updateSettings, useUi } from '../state/store';
 
 export type SettingsPage = 'general' | 'shortcuts' | 'assistants';
 const PAGES: SettingsPage[] = ['general', 'shortcuts', 'assistants'];
-const GROUPS: ActionGroup[] = ['file', 'edit', 'view', 'tools', 'image', 'colors', 'animation'];
+const GROUPS: ActionGroup[] = ['file', 'edit', 'view', 'tools', 'image', 'colors', 'animation', 'model'];
 
 function GeneralPage() {
   const scale = useUi((s) => s.settings.ui.scale);

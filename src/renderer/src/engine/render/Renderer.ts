@@ -1,4 +1,4 @@
-import { rasterizeModel, screenModel } from '../model/modelDraw';
+import { rasterizeModel, screenModel, type ScreenModel } from '../model/modelDraw';
 import { toCss } from '../core/color';
 import { rectIntersect, rectUnion, type Rect } from '../core/geometry';
 import { walkLayers, type GroupLayer, type Layer, type PaintDocument, type RasterLayer, type VectorLayer } from '../doc/Document';
@@ -140,6 +140,8 @@ export class Renderer {
   /** A reference image over the canvas (view only: not in the composite, never exported). */
   reference: { canvas: OffscreenCanvas; x: number; y: number; w: number; h: number; scale: number; opacity: number } | null = null;
   liveDrawer: LiveDrawer | null = null;
+  /** The model editor's view, drawn instead of the page while it's open (`ctx` in CSS px). */
+  editorView: ((ctx: CanvasRenderingContext2D, paint: (ctx: CanvasRenderingContext2D, sm: ScreenModel, area: Rect) => void) => void) | null = null;
   /** True while the user is drawing/panning; trades downscale quality for speed. */
   interactive = false;
 
@@ -462,9 +464,13 @@ export class Renderer {
   /** A model piece: on the GPU with a depth buffer, or rasterized on the CPU if it can't. */
   private drawModel(ctx: Ctx2D | CanvasRenderingContext2D, p: Piece, scene: Scene, area: Rect, alpha: number): void {
     const ps = scene.pose(p);
-    const sm = screenModel(p, ps.frame, scene.space, this.doc.light);
+    this.paintModel(ctx, screenModel(p, ps.frame, scene.space, this.doc.light), area, ps.opacity * alpha);
+  }
+
+  /** A model's triangles onto ctx inside `area` (in ctx's units), on the GPU or the CPU if it can't. */
+  paintModel(ctx: Ctx2D | CanvasRenderingContext2D, sm: ScreenModel, area: Rect, alpha = 1): void {
     ctx.save();
-    ctx.globalAlpha = ps.opacity * alpha;
+    ctx.globalAlpha = alpha;
     if (!this.planes.drawModel(ctx, sm, area)) {
       const img = rasterizeModel(sm, area);
       if (img.w > 0 && img.h > 0) {
@@ -868,6 +874,15 @@ export class Renderer {
 
   /** Draw the workspace, document and pixel grid to the screen. */
   render(): void {
+    if (this.editorView) {
+      const ctx = this.viewCtx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = this.theme.workspace;
+      ctx.fillRect(0, 0, this.viewCanvas.width, this.viewCanvas.height);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      this.editorView(ctx, (c, sm, area) => this.paintModel(c, sm, area));
+      return;
+    }
     this.trailPass = new Map();
     try {
       this.renderPass();

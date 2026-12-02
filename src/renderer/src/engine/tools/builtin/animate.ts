@@ -225,6 +225,11 @@ export default registerTool({
       const top = pieceAt(visiblePieces(ctx), ctx.anim.scene(), e);
       if (top && top.id !== piece.id) hit = null;
     }
+    // Double-click a model: its editor.
+    if (e.detail === 2 && (!hit || hit.kind === 'body')) {
+      const over = pieceAt(visiblePieces(ctx), ctx.anim.scene(), e);
+      if (over?.model && ctx.openModelEditor(over.id)) return;
+    }
     // Double-click a keyframe's dot: a straight path there again.
     if (piece && e.detail === 2 && (hit?.kind === 'key' || hit?.kind === 'pull' || hit?.kind === 'pivot')) {
       const frame = hit.kind === 'pivot' ? ctx.anim.frame : hit.frame;

@@ -60,7 +60,7 @@ let mapFor: ShortcutOverrides | null = null;
 
 /** Every action with its default shortcuts (for the shortcut rules and the editor). */
 export function shortcutActions(): ShortcutAction[] {
-  return [...actions().values()].map((a) => ({ id: a.id, tool: a.id.startsWith('tool.'), defaults: a.shortcut ?? [] }));
+  return [...actions().values()].map((a) => ({ id: a.id, tool: a.id.startsWith('tool.'), defaults: a.shortcut ?? [], ...(inEditor(a.id) ? { scope: 'editor' as const } : {}) }));
 }
 
 /** An action's shortcuts as they are now (its defaults, or the user's changes). */
@@ -86,9 +86,18 @@ function map(): Map<string, string[]> {
   return comboMap;
 }
 
+/** The model editor's own actions (their keys work only while it's open). */
+function inEditor(id: string): boolean {
+  return id.startsWith('model.');
+}
+
+/** What the picture's keys still do in the model editor: saving, undo, the timeline and help. */
+const KEPT_IN_EDITOR = new Set(['save', 'saveAs', 'undo', 'redo', 'animPlay', 'animPrevFrame', 'animNextFrame', 'animPrevKey', 'animNextKey', 'shortcuts', 'panels', 'fullscreen']);
+
 /** The action a shortcut runs: pressing a shared tool letter again moves to the next tool. */
-export function actionForCombo(combo: string, currentTool: string): string | undefined {
-  const ids = map().get(combo);
+export function actionForCombo(combo: string, currentTool: string, editing = useUi.getState().modelEditor !== null): string | undefined {
+  const all = map().get(combo);
+  const ids = all?.filter((id) => (editing ? inEditor(id) || KEPT_IN_EDITOR.has(id) : !inEditor(id)));
   if (!ids || ids.length === 0) return undefined;
   const i = ids.indexOf(`tool.${currentTool}`);
   return i < 0 ? ids[0] : ids[(i + 1) % ids.length];
@@ -168,6 +177,21 @@ export function handleGlobalKey(e: KeyboardEvent): void {
     return;
   }
   if (isTypingTarget(e.target)) return;
+
+  // The model editor has keys of its own: Esc stops a drag, or goes back to the picture.
+  if (state.modelEditor) {
+    if (e.key === 'Escape') {
+      if (!engine.modelEditor?.cancel()) engine.closeModelEditor();
+      e.preventDefault();
+      return;
+    }
+    const editorAction = actionForCombo(comboOf(e), state.tool, true);
+    if (editorAction) {
+      e.preventDefault();
+      runAction(editorAction);
+    }
+    return;
+  }
 
   // The active tool gets first refusal on Enter/Escape/Backspace (commit, cancel, undo point).
   if (['Enter', 'Escape', 'Backspace'].includes(e.key) && engine.handleKey(e)) {

@@ -128,6 +128,8 @@ export interface ToolPointerEvent {
 /** Engine services available to tools. The Engine implements this interface. */
 export interface ToolContext {
   readonly doc: PaintDocument;
+  /** Open the model editor on a model piece (false if it isn't one). */
+  openModelEditor(id: string): boolean;
   /** Pieces, keyframes and the timeline (the Animate tool). */
   readonly anim: AnimationController;
   readonly view: View;

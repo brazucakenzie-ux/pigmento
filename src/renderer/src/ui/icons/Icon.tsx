@@ -158,6 +158,7 @@ import {
   StepForward,
   Repeat,
   CopyCheck,
+  Focus,
   type LucideIcon,
 } from 'lucide-react';
 import type { JSX } from 'react';
@@ -288,6 +289,11 @@ const LUCIDE: Record<string, LucideIcon> = {
   plane: Rotate3d,
   box: Box,
   cone: Cone,
+  'view-front': Square,
+  'view-side': PanelRight,
+  'view-top': PanelTop,
+  'view-perspective': Rotate3d,
+  focus: Focus,
   camera: Video,
   'select-all': Scan,
   fit: Expand,

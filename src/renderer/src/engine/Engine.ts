@@ -1,5 +1,6 @@
+import { ModelEditor, type ModelEditorInfo } from './model/editor/ModelEditor';
 import type { Model } from './model/model';
-import { BLACK, WHITE, colorEquals, toCss, type RGBA } from './core/color';
+import { BLACK, WHITE, colorEquals, parseHex, toCss, type RGBA } from './core/color';
 import { Emitter } from './core/emitter';
 import { rectCorners, rectEquals, rectIntersect, rectUnion, type Point, type Rect } from './core/geometry';
 import { matApplyPoints, matApplyRect, matAround, matRotate, matScale, matSkew, matTranslate, matChain, type Mat } from './core/matrix';
@@ -248,6 +249,8 @@ export interface EngineEvents {
   reference: ReferenceInfo | null;
   /** Pieces, keyframes, the timeline or the frame shown changed. */
   animation: AnimationInfo;
+  /** The model editor opened, closed, or what it shows changed. */
+  modelEditor: ModelEditorInfo | null;
 }
 
 export type Anchor = 'nw' | 'n' | 'ne' | 'w' | 'c' | 'e' | 'sw' | 's' | 'se';
@@ -343,6 +346,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
   readonly anim = new AnimationController(this);
   private input: InputController | null = null;
   private host: HTMLElement | null = null;
+  private _modelEditor: ModelEditor | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private dprQuery: MediaQueryList | null = null;
 
@@ -444,6 +448,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     this.renderer.resizeView(r.width, r.height, dpr);
     this.overlay.resize(r.width, r.height, dpr);
     this.view.setViewport(r.width, r.height);
+    this._modelEditor?.resize(r.width, r.height);
     this.emitView();
     this.requestRender();
   }
@@ -502,6 +507,10 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
   private renderOverlay(): void {
     const ov = this.overlay;
     ov.begin();
+    if (this._modelEditor) {
+      this._modelEditor.drawOverlay(ov);
+      return;
+    }
     if (this.viewOptions.gridlines) ov.gridlines(this.viewOptions.gridSize);
     if (this.viewOptions.perspectiveGrid) ov.perspectiveGrid(this.doc.camera, this.doc.width, this.doc.height);
     const gp = this.guidePreview;
@@ -642,9 +651,60 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     this.updateReach();
     this.requestRender();
     this.emit('animation', this.anim.info());
+    this.syncModelEditor();
     // A keyed trim shows another value at another frame, and pieces may follow the selected shapes now.
     if (this.vectorSel.length) this.emit('vectorSelection', this.vectorSelectionInfo());
     this.notifyPixels();
+  }
+
+  // ---- the model editor ---------------------------------------------------------------
+
+  /** The model editor, while one is open. */
+  get modelEditor(): ModelEditor | null {
+    return this._modelEditor;
+  }
+
+  /** Open the model editor on model piece `id` (selecting it). False if it isn't a model. */
+  openModelEditor(id: string): boolean {
+    const p = this.anim.piece(id);
+    if (!p?.model) return false;
+    if (this._modelEditor?.pieceId === id) return true;
+    this.closeModelEditor();
+    this.commitLive(true);
+    this.anim.stop();
+    this.anim.select(id);
+    const ed = new ModelEditor(this, id, this.view.width, this.view.height);
+    this._modelEditor = ed;
+    this.renderer.editorView = (ctx, paint) => ed.draw(ctx, paint, { grid: this.overlay.theme.grid, accent: this.overlay.theme.accent }, cssColor(this.overlay.theme.accent));
+    this.input?.refreshCursor();
+    this.editorChanged();
+    return true;
+  }
+
+  /** Back to the picture (Done, Esc). */
+  closeModelEditor(): void {
+    if (!this._modelEditor) return;
+    this._modelEditor = null;
+    this.renderer.editorView = null;
+    this.renderer.invalidate(null);
+    this.input?.refreshCursor();
+    this.emit('modelEditor', null);
+    this.requestRender();
+  }
+
+  /** What the editor shows changed: draw it again and tell the interface. */
+  editorChanged(): void {
+    if (!this._modelEditor) return;
+    this.emit('modelEditor', this._modelEditor.info());
+    this.requestRender();
+  }
+
+  /** After a change to the pieces (undo and redo too): the editor follows, or closes if its model is gone. */
+  private syncModelEditor(): void {
+    const ed = this._modelEditor;
+    if (!ed) return;
+    if (ed.refresh()) this.editorChanged();
+    else this.closeModelEditor();
   }
 
   structureChanged(): void {
@@ -1168,6 +1228,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
   // ---- documents ------------------------------------------------------------------------
 
   private replaceDocument(doc: PaintDocument, initial: I18nKey): void {
+    this.closeModelEditor();
     this.cancelLive();
     this.activeTool.deactivate?.(this);
     for (const l of doc.layers) if (l.name === '') l.name = this.layers.namer('layer', 1);
@@ -3147,4 +3208,12 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     const s = this.doc.selection;
     return s ? rectCorners(s.bounds) : null;
   }
+}
+
+/** A CSS colour from the theme (#rgb, #rrggbb or rgb()/rgba()) as RGBA; the default accent if it can't be read. */
+function cssColor(css: string): RGBA {
+  const hex = parseHex(css);
+  if (hex) return hex;
+  const m = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(css);
+  return m ? { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: 255 } : { r: 75, g: 75, b: 224, a: 255 };
 }

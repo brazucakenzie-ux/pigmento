@@ -17,6 +17,7 @@ import { SelectedShapeParams, ShapeOption, ShapeToolParams } from './ShapeGaller
 import { BrushPicker } from './BrushPicker';
 import { CameraField, LightFields } from './CameraField';
 import { TrailButton } from './TrailOptions';
+import { ModelEditorBar } from './ModelEditorUi';
 import { SpinButton } from './SpinOptions';
 import { EASINGS, type Easing } from '@engine/anim/interpolate';
 import { BACKS, REPEATS, repeatAxes, type Back, type Follow, type Repeat } from '@engine/anim/piece';
@@ -542,8 +543,8 @@ function PieceFields({ plane = false }: { plane?: boolean }) {
   return (
     <>
       {info.model ? (
-        <button type="button" className="btn" onClick={() => engine.anim.selectedId && openDialog({ kind: 'model', piece: engine.anim.selectedId })}>
-          {t('piece.editModel')}
+        <button type="button" className="btn" data-tip={t('action.editModelTip')} onClick={() => runAction('editModel')}>
+          {t('action.editModel')}
         </button>
       ) : null}
       <button
@@ -941,7 +942,9 @@ export function OptionsBar() {
   const transparent = useUi((s) => s.transparentSelection);
   // Move's style options only mean something on a shape layer.
   const shapeLayer = useUi((s) => findKind(s.layers.tree, s.layers.activeId)) === 'vector';
+  const editing = useUi((s) => s.modelEditor !== null);
   const tool = toolRegistry.get(toolId);
+  if (editing) return <ModelEditorBar />;
   if (!tool) return <div className="optionsbar" />;
   const visible = tool.id === 'move' && !shapeLayer ? [] : tool.options.filter((o) => (!o.visibleIf || o.visibleIf(values)) && !(simple && o.advanced));
   const attached = attachedUnitKeys(visible);

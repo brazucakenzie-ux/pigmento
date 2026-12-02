@@ -187,6 +187,7 @@ const GROUP_LABEL: Record<ActionGroup, I18nKey> = {
   image: 'shortcut.group.image',
   colors: 'shortcut.group.colors',
   animation: 'shortcut.group.animation',
+  model: 'shortcut.group.model',
 };
 
 export function ShortcutsDialog() {
