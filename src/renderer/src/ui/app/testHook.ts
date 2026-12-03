@@ -373,6 +373,21 @@ export function installTestHook(): void {
       const ed = engine.modelEditor;
       return ed ? { ...ed.info(), camera: { ...ed.camera, target: [...ed.camera.target] as [number, number, number] } } : null;
     },
+    /** The part being polygon-edited: how many points and faces its mesh has, and how many of those face the other way to their neighbours. */
+    editorMesh: () => {
+      const ed = engine.modelEditor;
+      const part = ed?.poly?.part();
+      if (!part) return null;
+      const used = new Map<string, number>();
+      for (const f of part.mesh.faces)
+        for (let i = 0; i < f.v.length; i++) {
+          const k = `${f.v[i]}>${f.v[(i + 1) % f.v.length]}`;
+          used.set(k, (used.get(k) ?? 0) + 1);
+        }
+      let open = 0;
+      for (const [k, n] of used) if (n !== 1 || !used.has(k.split('>').reverse().join('>'))) open++;
+      return { points: part.mesh.points.length, faces: part.mesh.faces.length, open };
+    },
     /** The model editor's gizmo on its view (CSS px): its middle and each axis's tip; null with nothing selected. */
     editorGizmo: () => {
       const g = engine.modelEditor?.gizmo();

@@ -14,6 +14,7 @@ import { addPart, addProfilePart, clonePlace, colorParts, setPartMesh, deletePar
 import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type ProfilePlane } from '../profile';
 import { PolygonEdit } from './PolygonEdit';
 import { movePoints, pointsMiddle, type ElementMode } from '../meshEdit';
+import { bevelEdges, deleteElements, extrudeFaces, fillHoles, flipFaces, insetFaces, knife, loopCut, mergePoints, splitFaces, triangulateFaces, type OpResult } from '../meshOps';
 import type { Mesh } from '../mesh';
 
 /**
@@ -26,6 +27,8 @@ import type { Mesh } from '../mesh';
  */
 
 export interface ModelEditorHost {
+  /** Where undo stands, and undoing (an operation adjusted takes back its own step first). */
+  readonly history: { readonly index: number; undo(): boolean };
   /** The model's piece, changes to it, and the frame shown (the model is shown as it is then). */
   readonly anim: { piece(id: string | null): Piece | null; setModel(id: string, model: Model, label?: I18nKey): boolean; readonly frame: number };
   readonly doc: { readonly light: Light; readonly timeline: { readonly fps: number } };
@@ -51,6 +54,19 @@ export interface ModelEditorPart {
   keyed: boolean;
   /** Turns a second, each way it can turn on and on. */
   spin: { spin: number; tilt: number; turn: number };
+}
+
+/** Polygon editing's operations. */
+export type PolyOp = 'extrude' | 'inset' | 'bevel' | 'loopCut' | 'knife' | 'merge' | 'split' | 'fill' | 'delete' | 'flip' | 'triangulate';
+
+/** The amounts an operation can be adjusted by (only those that apply to it are used). */
+export interface PolyOpParams {
+  distance: number;
+  amount: number;
+  cuts: number;
+  /** Where a single loop cut goes, 0 … 1 along the edges it cuts. */
+  position: number;
+  merge: 'middle' | 'nearby';
 }
 
 export interface ExtrudeSettings {
@@ -92,7 +108,7 @@ export interface ModelEditorInfo {
   grid: number;
   draft: ModelEditorDraft | null;
   /** Polygon editing: the part, what's picked (points, edges or faces), how many are selected, X-ray and Mirror edits. */
-  polygons: { partId: string; mode: ElementMode; count: number; xray: boolean; mirror: boolean; middle: Vec3 | null } | null;
+  polygons: { partId: string; mode: ElementMode; count: number; xray: boolean; mirror: boolean; middle: Vec3 | null; op: { kind: PolyOp; params: PolyOpParams } | null } | null;
   extrude: ExtrudeSettings;
   spin: SpinSettings;
   /** Every selected part is mirrored. */
@@ -179,6 +195,10 @@ export class ModelEditor {
   private draft: Draft | null = null;
   /** Polygon editing of one part, while it's on. */
   poly: PolygonEdit | null = null;
+  /** The last operation, while its amount can still be changed (nothing else done since). */
+  private lastOp: { kind: PolyOp; params: PolyOpParams; base: Model; partId: string; mode: ElementMode; ids: number[]; at: number } | null = null;
+  /** Each operation's amounts as last used. */
+  private opParams: PolyOpParams = { distance: 20, amount: 5, cuts: 1, position: 0.5, merge: 'middle' };
   /** The model with the part the outline would make. */
   private draftModel: Model | null = null;
   selected: string[] = [];
@@ -307,6 +327,49 @@ export class ModelEditor {
     return this.apply(setPartMesh(rest, partId, mesh), label);
   }
 
+  /**
+   * An operation on the selection, at once with its last amounts (one undo step). Says why when
+   * there's nothing for it to work on. Its amounts can be changed afterwards (adjustOp).
+   */
+  operate(kind: PolyOp): boolean {
+    const poly = this.poly;
+    const rest = this.model;
+    const part = rest?.parts.find((p) => p.id === poly?.partId);
+    if (!poly || !rest || !part) return false;
+    const r = runOp(kind, part.mesh, poly.mode, poly.ids, this.opParams);
+    if (!r) {
+      this.host.notify('info', OP_NOTICE[kind]);
+      return false;
+    }
+    const before = { mode: poly.mode, ids: [...poly.ids] };
+    if (!this.commitMesh(rest, part.id, r.mesh, OP_LABEL[kind], r.ids, r.mode)) return false;
+    this.lastOp = ADJUSTABLE.has(kind) ? { kind, params: { ...this.opParams }, base: rest, partId: part.id, ...before, at: this.host.history.index } : null;
+    this.changed();
+    return true;
+  }
+
+  /** The last operation done again with other amounts, in place of its step (only while nothing else has been done since). */
+  adjustOp(change: Partial<PolyOpParams>): boolean {
+    const op = this.lastOp;
+    const poly = this.poly;
+    if (!op || !poly || this.host.history.index !== op.at) {
+      this.lastOp = null;
+      this.changed();
+      return false;
+    }
+    const params = { ...op.params, ...change };
+    const part = op.base.parts.find((p) => p.id === op.partId);
+    const r = part ? runOp(op.kind, part.mesh, op.mode, op.ids, params) : null;
+    if (!r) return false;
+    this.host.history.undo();
+    this.opParams = { ...this.opParams, ...change };
+    if (!this.poly) return false;
+    if (!this.commitMesh(op.base, op.partId, r.mesh, OP_LABEL[op.kind], r.ids, r.mode)) return false;
+    this.lastOp = { ...op, params, at: this.host.history.index };
+    this.changed();
+    return true;
+  }
+
   /** The selected points' middle (in the part's own space) put at `at` on one axis, moving them all. */
   movePointsTo(axis: 0 | 1 | 2, at: number): boolean {
     const poly = this.poly;
@@ -370,7 +433,7 @@ export class ModelEditor {
       snap: this.snap,
       grid: this.grid,
       draft: this.draft ? { kind: this.draft.kind, points: this.draft.points.length, source: this.draft.source, ready: this.draftProfile() !== null } : null,
-      polygons: this.poly ? { partId: this.poly.partId, mode: this.poly.mode, count: this.poly.ids.length, xray: this.poly.xray, mirror: this.poly.mirror, middle: this.polyMiddle() } : null,
+      polygons: this.poly ? { partId: this.poly.partId, mode: this.poly.mode, count: this.poly.ids.length, xray: this.poly.xray, mirror: this.poly.mirror, middle: this.polyMiddle(), op: this.lastOp && this.lastOp.at === this.host.history.index ? { kind: this.lastOp.kind, params: { ...this.lastOp.params } } : null } : null,
       extrude: { ...this.extrude },
       spin: { ...this.spin },
       mirrored: !!m && this.selected.length > 0 && this.selected.every((id) => m.parts.find((q) => q.id === id)?.mirror === true),
@@ -380,6 +443,7 @@ export class ModelEditor {
   }
 
   private changed(): void {
+    if (this.lastOp && this.host.history.index !== this.lastOp.at) this.lastOp = null;
     this.host.editorChanged();
   }
 
@@ -1352,4 +1416,67 @@ function scaleAlong(a: Readonly<Vec3> | null, k: number): [Vec3, Vec3, Vec3] {
   if (!a) return [[k, 0, 0], [0, k, 0], [0, 0, k]];
   const m = k - 1;
   return [0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? 1 : 0) + m * a[i] * a[j])) as [Vec3, Vec3, Vec3];
+}
+
+/** The operations whose amounts can be changed afterwards. */
+const ADJUSTABLE = new Set<PolyOp>(['extrude', 'inset', 'bevel', 'loopCut', 'merge']);
+
+const OP_LABEL: Record<PolyOp, I18nKey> = {
+  extrude: 'history.modelOp.extrude',
+  inset: 'history.modelOp.inset',
+  bevel: 'history.modelOp.bevel',
+  loopCut: 'history.modelOp.loopCut',
+  knife: 'history.modelOp.knife',
+  merge: 'history.modelOp.merge',
+  split: 'history.modelOp.split',
+  fill: 'history.modelOp.fill',
+  delete: 'history.modelOp.delete',
+  flip: 'history.modelOp.flip',
+  triangulate: 'history.modelOp.triangulate',
+};
+
+/** What to say when an operation has nothing to work on. */
+const OP_NOTICE: Record<PolyOp, I18nKey> = {
+  extrude: 'notice.modelOp.faces',
+  inset: 'notice.modelOp.faces',
+  bevel: 'notice.modelOp.edges',
+  loopCut: 'notice.modelOp.loopCut',
+  knife: 'notice.modelOp.knife',
+  merge: 'notice.modelOp.merge',
+  split: 'notice.modelOp.faces',
+  fill: 'notice.modelOp.fill',
+  delete: 'notice.modelOp.delete',
+  flip: 'notice.modelOp.faces',
+  triangulate: 'notice.modelOp.faces',
+};
+
+/** An operation on a mesh's selection with these amounts, or null when there's nothing it can do. */
+function runOp(kind: PolyOp, m: Mesh, mode: ElementMode, ids: readonly number[], p: PolyOpParams): OpResult | null {
+  switch (kind) {
+    case 'extrude':
+      return extrudeFaces(m, mode, ids, p.distance);
+    case 'inset':
+      return insetFaces(m, mode, ids, p.amount);
+    case 'bevel':
+      return bevelEdges(m, mode, ids, p.amount);
+    case 'loopCut': {
+      // Across the first selected edge (or one the selection makes).
+      const e = mode === 'edges' ? ids[0] : undefined;
+      return e === undefined ? null : loopCut(m, e, p.cuts, p.position);
+    }
+    case 'knife':
+      return knife(m, mode, ids);
+    case 'merge':
+      return mergePoints(m, mode, ids, p.merge, p.distance);
+    case 'split':
+      return splitFaces(m, mode, ids);
+    case 'fill':
+      return fillHoles(m, mode, ids);
+    case 'delete':
+      return deleteElements(m, mode, ids);
+    case 'flip':
+      return flipFaces(m, mode, ids);
+    case 'triangulate':
+      return triangulateFaces(m, mode, ids);
+  }
 }

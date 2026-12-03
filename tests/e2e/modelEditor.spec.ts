@@ -469,3 +469,54 @@ test('polygons: the gizmo, numbers and arrow keys move what’s selected, each o
   for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
   await expect(bar.getByRole('textbox', { name: 'Width' })).toHaveValue('100');
 });
+
+test('polygon operations: apply at once, adjust in place, each one step; a closed mesh stays closed', async () => {
+  const { page } = h;
+  await editBox(page);
+  const bar = page.locator('.optionsbar');
+  const mesh = () => page.evaluate(() => window.__pigmentoTest!.editorMesh());
+  await page.keyboard.press('7');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Tab');
+  // From above: the top face (y = −50) in the middle.
+  const topMid = await onPage(page, 0, -50, 0);
+  await page.mouse.click(topMid.x, topMid.y);
+  await expect(bar).toContainText('Faces selected: 1');
+
+  // Extrude, then another distance in place of its step.
+  await page.keyboard.press('Control+e');
+  expect(await mesh()).toMatchObject({ faces: 10, open: 0 });
+  await expect(bar.getByRole('textbox', { name: 'Distance' })).toHaveValue('20.0');
+  await bar.getByRole('textbox', { name: 'Distance' }).fill('35');
+  await bar.getByRole('textbox', { name: 'Distance' }).press('Enter');
+  expect((await steps(page)).filter((s) => s === 'Extrude faces')).toHaveLength(1);
+
+  // Inset and bevel the same face; flip it and back.
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('i');
+  expect(await mesh()).toMatchObject({ faces: 14, open: 0 });
+  await page.keyboard.press('Control+b');
+  expect(await mesh()).toMatchObject({ open: 0 });
+  for (const label of ['Inset faces', 'Bevel']) expect(await steps(page)).toContain(label);
+  await page.keyboard.press('Shift+n');
+  expect((await mesh())!.open).toBeGreaterThan(0);
+  await page.keyboard.press('Shift+n');
+  expect((await mesh())!.open).toBe(0);
+
+  // Triangulate, delete a face (a hole), fill it again.
+  const before = (await mesh())!.faces;
+  await page.keyboard.press('Control+t');
+  expect((await mesh())!.faces).toBeGreaterThan(before);
+  await page.keyboard.press('x');
+  expect((await mesh())!.open).toBeGreaterThan(0);
+  await page.keyboard.press('Alt+1');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Alt+f');
+  expect((await mesh())!.open).toBe(0);
+  for (const label of ['Flip faces', 'Triangulate', 'Delete', 'Fill']) expect(await steps(page)).toContain(label);
+
+  // An operation with nothing to work on says why.
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+r');
+  await expect(page.locator('.toast', { hasText: 'Select an edge to cut across' })).toBeVisible();
+});

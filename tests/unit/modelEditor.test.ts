@@ -87,7 +87,7 @@ function setup(model: Model) {
   const p = anim.addModel(model, doc.layers[0].id, { x: 400, y: 300 })!;
   let changes = 0;
   const told: string[] = [];
-  const editor = new ModelEditor({ anim, doc, editorChanged: () => void changes++, notify: (_k, key) => void told.push(key) }, p.id, W, H);
+  const editor = new ModelEditor({ anim, doc, history, editorChanged: () => void changes++, notify: (_k, key) => void told.push(key) }, p.id, W, H);
   return { doc, anim, history, editor, piece: p, changes: () => changes, told };
 }
 
@@ -535,5 +535,55 @@ describe('moving points, edges and faces', () => {
     const before = pointsOf(editor)[0];
     expect(editor.nudge(0, -1, 5)).toBe(true);
     expect(pointsOf(editor)[0]).toEqual([before[0], before[1] - 5, before[2]]);
+  });
+});
+
+describe('operations on points, edges and faces', () => {
+  it('extrudes at once, then takes another distance in place of its own step', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, history, anim, piece, told } = setup(m);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    const mesh = m.parts[0].mesh;
+    const topFace = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][1] === -50));
+    editor.poly!.select([topFace]);
+    const steps = history.length;
+    expect(editor.operate('extrude')).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    const minY = () => Math.min(...anim.piece(piece.id)!.model!.parts[0].mesh.points.map((p) => p[1]));
+    expect(minY()).toBe(-70);
+    expect(editor.info().polygons!.op).toMatchObject({ kind: 'extrude', params: { distance: 20 } });
+    // Another distance: the same one step, done again.
+    expect(editor.adjustOp({ distance: 45 })).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    expect(minY()).toBe(-95);
+    expect(editor.poly!.ids).toHaveLength(1);
+    // Something else done since: its amount can't change any more.
+    editor.nudge(1, 0, 5);
+    expect(editor.info().polygons!.op).toBeNull();
+    expect(editor.adjustOp({ distance: 10 })).toBe(false);
+    // An operation with nothing to work on says so.
+    editor.poly!.select([]);
+    expect(editor.operate('inset')).toBe(false);
+    expect(told.at(-1)).toBe('notice.modelOp.faces');
+    // Undo takes the whole operation back.
+    history.undo();
+    history.undo();
+    expect(minY()).toBe(-50);
+  });
+
+  it('works on both halves with Mirror edits', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, anim, piece } = setup(m);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    editor.poly!.setMirror(true);
+    const mesh = m.parts[0].mesh;
+    const right = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][0] === 50));
+    editor.poly!.select([right]);
+    expect(editor.operate('extrude')).toBe(true);
+    const xs = anim.piece(piece.id)!.model!.parts[0].mesh.points.map((p) => p[0]);
+    expect(Math.max(...xs)).toBe(70);
+    expect(Math.min(...xs)).toBe(-70);
   });
 });

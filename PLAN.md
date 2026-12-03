@@ -725,7 +725,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
 **Stop 9C — Polygon editing**
 - [x] 9.13 Selecting points, edges and faces: click, Shift to add, box select, loops, select all, and X-ray to select through the model (+ unit tests, e2e)
 - [x] 9.14 Moving, turning and scaling them, along an axis or freely, by gizmo, keys or numbers, with snapping (+ e2e)
-- [ ] 9.15 Operations, with mirror keeping both halves (+ unit tests, e2e):
+- [x] 9.15 Operations, with mirror keeping both halves (+ unit tests, e2e):
   - extrude, inset and bevel
   - loop cut and knife
   - merge and split

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MODEL_SHAPES, modelShape } from '@engine/model/library';
 import type { PartPlace } from '@engine/model/model';
-import type { ExtrudeSettings, ModelEditorDraft, ModelEditorPart, SpinSettings } from '@engine/model/editor/ModelEditor';
+import type { ExtrudeSettings, ModelEditorDraft, ModelEditorPart, PolyOp, PolyOpParams, SpinSettings } from '@engine/model/editor/ModelEditor';
 import type { Vec3 } from '@engine/anim/space';
 import { t, type I18nKey } from '../../i18n';
 import { Icon } from '../icons/Icon';
@@ -22,11 +22,14 @@ import { ActionButton, MenuButton, RibbonGroup } from './RibbonButton';
 
 /** The Model tab: the only tab while the model editor is open. */
 export function ModelTab() {
+  const polygons = useUi((s) => s.modelEditor?.polygons != null);
   return (
     <>
       <RibbonGroup label={t('group.modelEditor')}>
         <ActionButton id="model.done" />
       </RibbonGroup>
+      {/* While editing polygons, the groups for whole parts step aside. */}
+      {polygons ? null : (
       <RibbonGroup label={t('group.modelParts')}>
         <MenuButton label={t('model.addPart')} icon="plus" variant="large">
           {(close) =>
@@ -39,6 +42,7 @@ export function ModelTab() {
           <ActionButton id="model.rename" variant="small" />
         </div>
       </RibbonGroup>
+      )}
       <RibbonGroup label={t('group.modelPolygons')}>
         <ActionButton id="model.polygons" />
         <div className="rb-stack">
@@ -52,14 +56,39 @@ export function ModelTab() {
           <ActionButton id="model.mirrorEdits" variant="small" />
         </div>
       </RibbonGroup>
-      <RibbonGroup label={t('group.modelMake')}>
-        <ActionButton id="model.extrude" />
-        <ActionButton id="model.spin" />
-      </RibbonGroup>
-      <RibbonGroup label={t('group.modelLook')}>
-        <ActionButton id="model.mirror" />
-        <ActionButton id="model.ink" />
-      </RibbonGroup>
+      {polygons ? (
+        <RibbonGroup label={t('group.modelOps')}>
+          <ActionButton id="model.op.extrude" />
+          <div className="rb-stack">
+            <ActionButton id="model.op.inset" variant="small" />
+            <ActionButton id="model.op.bevel" variant="small" />
+            <ActionButton id="model.op.loopCut" variant="small" />
+          </div>
+          <div className="rb-stack">
+            <ActionButton id="model.op.knife" variant="small" />
+            <ActionButton id="model.op.merge" variant="small" />
+            <ActionButton id="model.op.split" variant="small" />
+          </div>
+          <div className="rb-stack">
+            <ActionButton id="model.op.fill" variant="small" />
+            <ActionButton id="model.op.flip" variant="small" />
+            <ActionButton id="model.op.triangulate" variant="small" />
+          </div>
+          <ActionButton id="model.op.delete" />
+        </RibbonGroup>
+      ) : null}
+      {polygons ? null : (
+        <>
+          <RibbonGroup label={t('group.modelMake')}>
+            <ActionButton id="model.extrude" />
+            <ActionButton id="model.spin" />
+          </RibbonGroup>
+          <RibbonGroup label={t('group.modelLook')}>
+            <ActionButton id="model.mirror" />
+            <ActionButton id="model.ink" />
+          </RibbonGroup>
+        </>
+      )}
       <RibbonGroup label={t('group.modelGizmo')}>
         <ActionButton id="model.move" />
         <ActionButton id="model.turn" />
@@ -189,6 +218,7 @@ export function ModelEditorFields() {
     return (
       <>
         <span className="opt-hint">{t(polygons.mode === 'points' ? 'model.selectedPoints' : polygons.mode === 'edges' ? 'model.selectedEdges' : 'model.selectedFaces', { n: polygons.count })}</span>
+        {polygons.op ? <OpFields kind={polygons.op.kind} params={polygons.op.params} /> : null}
         {polygons.middle ? <MiddleFields middle={polygons.middle} /> : null}
       </>
     );
@@ -213,6 +243,42 @@ export function ModelEditorFields() {
         </>
       ) : null}
       <span className="opt-hint">{t('model.noPart')}</span>
+    </>
+  );
+}
+
+/** The last operation's amounts: changing one does it again that way, in place of its step. */
+function OpFields({ kind, params }: { kind: PolyOp; params: PolyOpParams }) {
+  const num = (key: 'distance' | 'amount' | 'cuts', label: I18nKey, unit: string, min: number, max: number, decimals: number) => (
+    <span className="opt tf-field" key={key}>
+      <span>{t(label)}</span>
+      <NumberField className="num tf-num" value={params[key]} min={min} max={max} decimals={decimals} label={t(label)} onChange={(v) => engine.modelEditor?.adjustOp({ [key]: v })} onEnter={() => (document.activeElement as HTMLElement | null)?.blur()} />
+      <span className="unit">{unit}</span>
+    </span>
+  );
+  return (
+    <>
+      <span className="opt tf-label">{t(`action.modelOp.${kind}`)}</span>
+      {kind === 'extrude' ? num('distance', 'model.op.distance', 'px', -10000, 10000, 1) : null}
+      {kind === 'inset' || kind === 'bevel' ? num('amount', 'model.op.amount', 'px', 0.1, 10000, 1) : null}
+      {kind === 'loopCut' ? num('cuts', 'model.op.cuts', '', 1, 16, 0) : null}
+      {kind === 'loopCut' && params.cuts === 1 ? (
+        <span className="opt tf-field">
+          <span>{t('model.op.position')}</span>
+          <NumberField className="num tf-num" value={Math.round(params.position * 100)} min={2} max={98} label={t('model.op.position')} onChange={(v) => engine.modelEditor?.adjustOp({ position: v / 100 })} />
+          <span className="unit">%</span>
+        </span>
+      ) : null}
+      {kind === 'merge' ? (
+        <label className="opt">
+          <span>{t('model.op.merge')}</span>
+          <select className="select" aria-label={t('model.op.merge')} value={params.merge} onChange={(e) => engine.modelEditor?.adjustOp({ merge: e.target.value === 'nearby' ? 'nearby' : 'middle' })}>
+            <option value="middle">{t('model.op.merge.middle')}</option>
+            <option value="nearby">{t('model.op.merge.nearby')}</option>
+          </select>
+        </label>
+      ) : null}
+      {kind === 'merge' && params.merge === 'nearby' ? num('distance', 'model.op.distance', 'px', 0.1, 10000, 1) : null}
     </>
   );
 }
