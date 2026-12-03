@@ -131,8 +131,8 @@ test('a low-poly plane built from parts, its propeller spinning, flown along a p
     for (const [x, z] of outline) await clickAt(x, 0, z);
     await page.locator('.canvas-host').focus();
     await page.keyboard.press('Enter');
-    await ribbon.getByRole('button', { name: 'Mirror' }).click();
-    await expect(ribbon.getByRole('button', { name: 'Mirror' })).toHaveAttribute('aria-pressed', 'true');
+    await ribbon.getByRole('button', { name: 'Mirror', exact: true }).click();
+    await expect(ribbon.getByRole('button', { name: 'Mirror', exact: true })).toHaveAttribute('aria-pressed', 'true');
   }
   // The fin from the side, standing up at the back.
   await page.keyboard.press('3');

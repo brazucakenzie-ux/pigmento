@@ -2,7 +2,7 @@ import type { RGBA } from '../../core/color';
 import { frameChain, frameInvert, IDENTITY_FRAME, type Frame } from '../../anim/frames';
 import type { Vec3 } from '../../anim/space';
 import { modelShape, shapeParams, type ModelShapeId } from '../library';
-import { meshBounds, transformMesh } from '../mesh';
+import { meshBounds, transformMesh, type Mesh } from '../mesh';
 import { cleanProfile, profileMesh, type ExtrudeProfile, type PartProfile, type SpinProfile } from '../profile';
 import { HOME_PLACE, keyedPlaceAt, newPartId, partFrame, partFrames, partSpunAt, type Model, type Part, type PartKey, type PartPlace } from '../model';
 import { MAX_SPIN, type Spin, type SpinAxes } from '../../anim/spin';
@@ -225,6 +225,11 @@ export function setPartSpin(model: Model, id: string, speeds: Readonly<SpinAxes>
   const s = { spin: clean(speeds.spin), tilt: clean(speeds.tilt), turn: clean(speeds.turn) };
   const spin: Spin | null = s.spin || s.tilt || s.turn ? { keys: [{ frame: 0, ...s, easing: 'linear' }] } : null;
   return { ...model, parts: model.parts.map((p) => (p.id === id ? { ...p, spin } : p)) };
+}
+
+/** A part's mesh replaced (polygon editing): from now on a plain mesh, its library shape or profile let go. */
+export function setPartMesh(model: Model, id: string, mesh: Mesh): Model {
+  return { ...model, parts: model.parts.map((p) => (p.id === id && p.mesh !== mesh ? { ...p, mesh, shape: null, profile: null } : p)) };
 }
 
 /** Each part's box in the model's space (its mesh where it's placed), by id. */

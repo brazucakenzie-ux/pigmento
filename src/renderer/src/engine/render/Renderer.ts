@@ -141,7 +141,7 @@ export class Renderer {
   reference: { canvas: OffscreenCanvas; x: number; y: number; w: number; h: number; scale: number; opacity: number } | null = null;
   liveDrawer: LiveDrawer | null = null;
   /** The model editor's view, drawn instead of the page while it's open (`ctx` in CSS px). */
-  editorView: ((ctx: CanvasRenderingContext2D, paint: (ctx: CanvasRenderingContext2D, sm: ScreenModel, area: Rect) => void) => void) | null = null;
+  editorView: ((ctx: CanvasRenderingContext2D, paint: (ctx: CanvasRenderingContext2D, sm: ScreenModel, area: Rect, alpha?: number) => void) => void) | null = null;
   /** True while the user is drawing/panning; trades downscale quality for speed. */
   interactive = false;
 
@@ -880,7 +880,7 @@ export class Renderer {
       ctx.fillStyle = this.theme.workspace;
       ctx.fillRect(0, 0, this.viewCanvas.width, this.viewCanvas.height);
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      this.editorView(ctx, (c, sm, area) => this.paintModel(c, sm, area));
+      this.editorView(ctx, (c, sm, area, alpha) => this.paintModel(c, sm, area, alpha));
       return;
     }
     this.trailPass = new Map();

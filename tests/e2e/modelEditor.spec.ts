@@ -283,8 +283,8 @@ test('mirror follows its part live; parts take a colour; the model’s ink goes 
   // Off the grid's lines and axes.
   const background = await pixelAt(page, 70, 70, 0);
   expect(same(await pixelAt(page, -130, 10, 0), background)).toBe(true);
-  await ribbon.getByRole('button', { name: 'Mirror' }).click();
-  await expect(ribbon.getByRole('button', { name: 'Mirror' })).toHaveAttribute('aria-pressed', 'true');
+  await ribbon.getByRole('button', { name: 'Mirror', exact: true }).click();
+  await expect(ribbon.getByRole('button', { name: 'Mirror', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(same(await pixelAt(page, -130, 10, 0), background)).toBe(false);
   // Moved, its copy goes the other way.
   await field('X', '170');
@@ -369,4 +369,186 @@ test('moving parts: a spinning one and a keyed one, rows in the timeline, posed 
       return sum;
     }, f);
   expect(await look(0)).not.toBe(await look(2));
+});
+
+test('polygons: Tab edits a part’s points, edges and faces; click, Shift, box, X-ray and select all; Esc back out', async () => {
+  const { page } = h;
+  await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  await page.keyboard.press('1');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Tab');
+  await expect(ribbon.getByRole('button', { name: 'Edit polygons' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(ribbon.getByRole('button', { name: 'Faces' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.statusbar')).toContainText('Alt+click for a loop');
+
+  // Alt+click on the front face, nearer its right side: the ring of faces round the box across that side.
+  const nearRight = await onPage(page, 30, 0, -50);
+  await page.keyboard.down('Alt');
+  await page.mouse.click(nearRight.x, nearRight.y);
+  await page.keyboard.up('Alt');
+  await expect(bar).toContainText('Faces selected: 4');
+  // The face in front, clicked (off its middle, where the ring's gizmo now is).
+  const mid = await onPage(page, -30, -30, -50);
+  await page.mouse.click(mid.x, mid.y);
+  await expect(bar).toContainText('Faces selected: 1');
+  // As points: its four corners.
+  await page.keyboard.press('Alt+1');
+  await expect(ribbon.getByRole('button', { name: 'Points' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(bar).toContainText('Points selected: 4');
+  // A box round all of it: the four in front (the four behind don't show) — or all eight in X-ray.
+  const a = await onPage(page, -80, -80, 0);
+  const b = await onPage(page, 80, 80, 0);
+  const boxAll = async () => {
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await page.mouse.click(a.x - 30, a.y - 30);
+  await expect(bar).toContainText('Points selected: 0');
+  await boxAll();
+  await expect(bar).toContainText('Points selected: 4');
+  await page.keyboard.press('Alt+z');
+  await expect(ribbon.getByRole('button', { name: 'X-ray' })).toHaveAttribute('aria-pressed', 'true');
+  await boxAll();
+  await expect(bar).toContainText('Points selected: 8');
+  // Ctrl+A: none when all are selected, all again after.
+  await page.keyboard.press('Control+a');
+  await expect(bar).toContainText('Points selected: 0');
+  await page.keyboard.press('Control+a');
+  await expect(bar).toContainText('Points selected: 8');
+  // Edges: those the points make.
+  await page.keyboard.press('Alt+2');
+  await expect(bar).toContainText('Edges selected: 12');
+
+  // Esc: back to parts, then out of the editor.
+  await page.keyboard.press('Escape');
+  await expect(ribbon.getByRole('button', { name: 'Edit polygons' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await editor(page)).not.toBeNull();
+  await page.keyboard.press('Escape');
+  expect(await editor(page)).toBeNull();
+});
+
+test('polygons: the gizmo, numbers and arrow keys move what’s selected, each one step; the part becomes a plain mesh', async () => {
+  const { page } = h;
+  await editBox(page);
+  const bar = page.locator('.optionsbar');
+  await page.keyboard.press('1');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Tab');
+  const mid = await onPage(page, 0, 0, -50);
+  await page.mouse.click(mid.x, mid.y);
+  await expect(bar).toContainText('Faces selected: 1');
+  await expect(bar.getByRole('textbox', { name: 'Middle X' })).toHaveValue('0.0');
+
+  // The gizmo's X arrow drags the face right, snapped to the grid.
+  const g = (await page.evaluate(() => window.__pigmentoTest!.editorGizmo()))!;
+  const box = (await page.locator('.canvas-host').boundingBox())!;
+  const scale = (await editor(page))!.camera.scale;
+  const from = { x: box.x + (g.centre.x + g.tips[0].x) / 2, y: box.y + g.centre.y };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 38 * scale, from.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(bar.getByRole('textbox', { name: 'Middle X' })).toHaveValue('40.0');
+  expect(await steps(page)).toContain('Move points');
+
+  // By numbers, and by the arrows (a grid step).
+  await bar.getByRole('textbox', { name: 'Middle Y' }).fill('-10');
+  await bar.getByRole('textbox', { name: 'Middle Y' }).press('Enter');
+  await expect(bar.getByRole('textbox', { name: 'Middle Y' })).toHaveValue('-10.0');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByRole('textbox', { name: 'Middle X' })).toHaveValue('60.0');
+
+  // Back to parts: no library sizes any more (a plain mesh), and undo brings them back.
+  await page.keyboard.press('Tab');
+  await expect(bar.getByRole('textbox', { name: 'Width' })).toHaveCount(0);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
+  await expect(bar.getByRole('textbox', { name: 'Width' })).toHaveValue('100');
+});
+
+test('polygon operations: apply at once, adjust in place, each one step; a closed mesh stays closed', async () => {
+  const { page } = h;
+  await editBox(page);
+  const bar = page.locator('.optionsbar');
+  const mesh = () => page.evaluate(() => window.__pigmentoTest!.editorMesh());
+  await page.keyboard.press('7');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Tab');
+  // From above: the top face (y = −50) in the middle.
+  const topMid = await onPage(page, 0, -50, 0);
+  await page.mouse.click(topMid.x, topMid.y);
+  await expect(bar).toContainText('Faces selected: 1');
+
+  // Extrude, then another distance in place of its step.
+  await page.keyboard.press('Control+e');
+  expect(await mesh()).toMatchObject({ faces: 10, open: 0 });
+  await expect(bar.getByRole('textbox', { name: 'Distance' })).toHaveValue('20.0');
+  await bar.getByRole('textbox', { name: 'Distance' }).fill('35');
+  await bar.getByRole('textbox', { name: 'Distance' }).press('Enter');
+  expect((await steps(page)).filter((s) => s === 'Extrude faces')).toHaveLength(1);
+
+  // Inset and bevel the same face; flip it and back.
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('i');
+  expect(await mesh()).toMatchObject({ faces: 14, open: 0 });
+  await page.keyboard.press('Control+b');
+  expect(await mesh()).toMatchObject({ open: 0 });
+  for (const label of ['Inset faces', 'Bevel']) expect(await steps(page)).toContain(label);
+  await page.keyboard.press('Shift+n');
+  expect((await mesh())!.open).toBeGreaterThan(0);
+  await page.keyboard.press('Shift+n');
+  expect((await mesh())!.open).toBe(0);
+
+  // Triangulate, delete a face (a hole), fill it again.
+  const before = (await mesh())!.faces;
+  await page.keyboard.press('Control+t');
+  expect((await mesh())!.faces).toBeGreaterThan(before);
+  await page.keyboard.press('x');
+  expect((await mesh())!.open).toBeGreaterThan(0);
+  await page.keyboard.press('Alt+1');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Alt+f');
+  expect((await mesh())!.open).toBe(0);
+  for (const label of ['Flip faces', 'Triangulate', 'Delete', 'Fill']) expect(await steps(page)).toContain(label);
+
+  // An operation with nothing to work on says why.
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+r');
+  await expect(page.locator('.toast', { hasText: 'Select an edge to cut across' })).toBeVisible();
+});
+
+test('faces’ colours: a colour for the selected faces, back to the part’s, and Same colour selecting them', async () => {
+  const { page } = h;
+  await editBox(page);
+  const bar = page.locator('.optionsbar');
+  await page.keyboard.press('1');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Tab');
+  const front = await onPage(page, -30, -30, -50);
+  await page.mouse.click(front.x, front.y);
+  await expect(bar).toContainText('Faces selected: 1');
+
+  // Colour 1 (black) for it, one step.
+  await bar.getByRole('button', { name: /^Face colour: / }).click();
+  await page.getByRole('button', { name: 'Use colour 1' }).click();
+  await page.keyboard.press('Escape');
+  expect(await steps(page)).toContain('Face colour');
+  await expect(bar.getByRole('button', { name: /^Face colour: #000000/ })).toBeVisible();
+
+  // All faces, then Same colour (Shift+G) from the black one: just that one.
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Control+a');
+  await expect(bar).toContainText('Faces selected: 6');
+  await page.mouse.click(front.x, front.y);
+  await page.keyboard.press('Shift+g');
+  await expect(bar).toContainText('Faces selected: 1');
+
+  // Back to the part's colour.
+  await bar.getByRole('button', { name: 'Part’s colour' }).click();
+  await expect(bar.getByRole('button', { name: /^Face colour: #000000/ })).toHaveCount(0);
+  expect((await steps(page)).filter((s) => s === 'Face colour')).toHaveLength(2);
 });

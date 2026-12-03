@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { MODEL_SHAPES, modelShape } from '@engine/model/library';
 import type { PartPlace } from '@engine/model/model';
-import type { ExtrudeSettings, ModelEditorDraft, ModelEditorPart, SpinSettings } from '@engine/model/editor/ModelEditor';
+import type { ExtrudeSettings, ModelEditorDraft, ModelEditorPart, PolyOp, PolyOpParams, SpinSettings } from '@engine/model/editor/ModelEditor';
 import type { Vec3 } from '@engine/anim/space';
 import { t, type I18nKey } from '../../i18n';
 import { Icon } from '../icons/Icon';
 import { NumberField } from '../components/Controls';
-import { ColorSwatchField } from '../components/ColorPicker';
+import { ColorFields, ColorPicker } from '../components/ColorPicker';
 import { Popover } from '../components/Popover';
 import { toHex6, type RGBA } from '@engine/core/color';
 import { MenuItem } from '../components/Menu';
@@ -22,11 +22,14 @@ import { ActionButton, MenuButton, RibbonGroup } from './RibbonButton';
 
 /** The Model tab: the only tab while the model editor is open. */
 export function ModelTab() {
+  const polygons = useUi((s) => s.modelEditor?.polygons != null);
   return (
     <>
       <RibbonGroup label={t('group.modelEditor')}>
         <ActionButton id="model.done" />
       </RibbonGroup>
+      {/* While editing polygons, the groups for whole parts step aside. */}
+      {polygons ? null : (
       <RibbonGroup label={t('group.modelParts')}>
         <MenuButton label={t('model.addPart')} icon="plus" variant="large">
           {(close) =>
@@ -39,14 +42,56 @@ export function ModelTab() {
           <ActionButton id="model.rename" variant="small" />
         </div>
       </RibbonGroup>
-      <RibbonGroup label={t('group.modelMake')}>
-        <ActionButton id="model.extrude" />
-        <ActionButton id="model.spin" />
+      )}
+      <RibbonGroup label={t('group.modelPolygons')}>
+        <ActionButton id="model.polygons" />
+        <div className="rb-stack">
+          <ActionButton id="model.points" variant="small" />
+          <ActionButton id="model.edges" variant="small" />
+          <ActionButton id="model.faces" variant="small" />
+        </div>
+        <div className="rb-stack">
+          <ActionButton id="model.selectAll" variant="small" />
+          <ActionButton id="model.xray" variant="small" />
+          <ActionButton id="model.mirrorEdits" variant="small" />
+        </div>
+        <div className="rb-stack">
+          <ActionButton id="model.sameColor" variant="small" />
+        </div>
       </RibbonGroup>
-      <RibbonGroup label={t('group.modelLook')}>
-        <ActionButton id="model.mirror" />
-        <ActionButton id="model.ink" />
-      </RibbonGroup>
+      {polygons ? (
+        <RibbonGroup label={t('group.modelOps')}>
+          <ActionButton id="model.op.extrude" />
+          <div className="rb-stack">
+            <ActionButton id="model.op.inset" variant="small" />
+            <ActionButton id="model.op.bevel" variant="small" />
+            <ActionButton id="model.op.loopCut" variant="small" />
+          </div>
+          <div className="rb-stack">
+            <ActionButton id="model.op.knife" variant="small" />
+            <ActionButton id="model.op.merge" variant="small" />
+            <ActionButton id="model.op.split" variant="small" />
+          </div>
+          <div className="rb-stack">
+            <ActionButton id="model.op.fill" variant="small" />
+            <ActionButton id="model.op.flip" variant="small" />
+            <ActionButton id="model.op.triangulate" variant="small" />
+          </div>
+          <ActionButton id="model.op.delete" />
+        </RibbonGroup>
+      ) : null}
+      {polygons ? null : (
+        <>
+          <RibbonGroup label={t('group.modelMake')}>
+            <ActionButton id="model.extrude" />
+            <ActionButton id="model.spin" />
+          </RibbonGroup>
+          <RibbonGroup label={t('group.modelLook')}>
+            <ActionButton id="model.mirror" />
+            <ActionButton id="model.ink" />
+          </RibbonGroup>
+        </>
+      )}
       <RibbonGroup label={t('group.modelGizmo')}>
         <ActionButton id="model.move" />
         <ActionButton id="model.turn" />
@@ -170,7 +215,24 @@ export function ModelEditorFields() {
   const draft = useUi((s) => s.modelEditor?.draft ?? null);
   const color = useUi((s) => s.modelEditor?.color ?? null);
   const look = useUi((s) => s.modelEditor?.look);
+  const polygons = useUi((s) => s.modelEditor?.polygons ?? null);
   if (draft) return <DraftFields draft={draft} />;
+  if (polygons)
+    return (
+      <>
+        <span className="opt-hint">{t(polygons.mode === 'points' ? 'model.selectedPoints' : polygons.mode === 'edges' ? 'model.selectedEdges' : 'model.selectedFaces', { n: polygons.count })}</span>
+        {polygons.op ? <OpFields kind={polygons.op.kind} params={polygons.op.params} /> : null}
+        {polygons.faceColor ? (
+          <>
+            <SwatchField label={t('model.faceColor')} value={polygons.faceColor} onChange={(c) => engine.modelEditor?.colorFaces(c)} />
+            <button type="button" className="btn" data-tip={t('model.partColorTip')} onClick={() => engine.modelEditor?.colorFaces(null)}>
+              {t('model.partColor')}
+            </button>
+          </>
+        ) : null}
+        {polygons.middle ? <MiddleFields middle={polygons.middle} /> : null}
+      </>
+    );
   if (part) return <PartFields part={part} />;
   if (count > 1 && color)
     return (
@@ -192,6 +254,57 @@ export function ModelEditorFields() {
         </>
       ) : null}
       <span className="opt-hint">{t('model.noPart')}</span>
+    </>
+  );
+}
+
+/** The last operation's amounts: changing one does it again that way, in place of its step. */
+function OpFields({ kind, params }: { kind: PolyOp; params: PolyOpParams }) {
+  const num = (key: 'distance' | 'amount' | 'cuts', label: I18nKey, unit: string, min: number, max: number, decimals: number) => (
+    <span className="opt tf-field" key={key}>
+      <span>{t(label)}</span>
+      <NumberField className="num tf-num" value={params[key]} min={min} max={max} decimals={decimals} label={t(label)} onChange={(v) => engine.modelEditor?.adjustOp({ [key]: v })} onEnter={() => (document.activeElement as HTMLElement | null)?.blur()} />
+      <span className="unit">{unit}</span>
+    </span>
+  );
+  return (
+    <>
+      <span className="opt tf-label">{t(`action.modelOp.${kind}`)}</span>
+      {kind === 'extrude' ? num('distance', 'model.op.distance', 'px', -10000, 10000, 1) : null}
+      {kind === 'inset' || kind === 'bevel' ? num('amount', 'model.op.amount', 'px', 0.1, 10000, 1) : null}
+      {kind === 'loopCut' ? num('cuts', 'model.op.cuts', '', 1, 16, 0) : null}
+      {kind === 'loopCut' && params.cuts === 1 ? (
+        <span className="opt tf-field">
+          <span>{t('model.op.position')}</span>
+          <NumberField className="num tf-num" value={Math.round(params.position * 100)} min={2} max={98} label={t('model.op.position')} onChange={(v) => engine.modelEditor?.adjustOp({ position: v / 100 })} />
+          <span className="unit">%</span>
+        </span>
+      ) : null}
+      {kind === 'merge' ? (
+        <label className="opt">
+          <span>{t('model.op.merge')}</span>
+          <select className="select" aria-label={t('model.op.merge')} value={params.merge} onChange={(e) => engine.modelEditor?.adjustOp({ merge: e.target.value === 'nearby' ? 'nearby' : 'middle' })}>
+            <option value="middle">{t('model.op.merge.middle')}</option>
+            <option value="nearby">{t('model.op.merge.nearby')}</option>
+          </select>
+        </label>
+      ) : null}
+      {kind === 'merge' && params.merge === 'nearby' ? num('distance', 'model.op.distance', 'px', 0.1, 10000, 1) : null}
+    </>
+  );
+}
+
+/** Where the selected points' middle is (in the part's own space): typing a number moves them all. */
+function MiddleFields({ middle }: { middle: Vec3 }) {
+  return (
+    <>
+      {(['x', 'y', 'z'] as const).map((a, i) => (
+        <span className="opt tf-field" key={a}>
+          <span>{t(`model.middle.${a}`)}</span>
+          <NumberField className="num tf-num" value={Math.round(middle[i] * 10) / 10} min={-100000} max={100000} decimals={1} label={t(`model.middle.${a}`)} onChange={(v) => engine.modelEditor?.movePointsTo(i as 0 | 1 | 2, v)} onEnter={() => (document.activeElement as HTMLElement | null)?.blur()} />
+          <span className="unit">px</span>
+        </span>
+      ))}
     </>
   );
 }
@@ -238,11 +351,38 @@ function SwatchField({ label, value, onChange }: { label: string; value: RGBA; o
   return (
     <span className="opt">
       <span>{label}</span>
-      <button ref={ref} type="button" className="filter-swatch" aria-label={`${label}: ${toHex6(value)}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        ref={ref}
+        type="button"
+        className="filter-swatch"
+        aria-label={`${label}: ${toHex6(value)}`}
+        aria-expanded={open}
+        onClick={() => {
+          // Picking makes one undo step however long it goes on.
+          if (!open) engine.modelEditor?.startLiveChange();
+          else engine.modelEditor?.endLiveChange();
+          setOpen((o) => !o);
+        }}
+      >
         <span style={{ background: toHex6(value) }} />
       </button>
-      <Popover anchor={ref} open={open} onClose={() => setOpen(false)} label={label} className="opt-popover">
-        <ColorSwatchField value={value} onChange={(c) => onChange({ ...c, a: 255 })} label={label} primary={primary} />
+      <Popover
+        anchor={ref}
+        open={open}
+        onClose={() => {
+          engine.modelEditor?.endLiveChange();
+          setOpen(false);
+        }}
+        label={label}
+        className="opt-popover"
+      >
+        <div className="model-color-pop">
+          <ColorPicker value={value} onChange={(c) => onChange({ ...c, a: 255 })} />
+          <ColorFields value={value} onChange={(c) => onChange({ ...c, a: 255 })} />
+          <button type="button" className="btn small" onClick={() => onChange({ ...primary, a: 255 })}>
+            {t('filterDialog.usePrimary')}
+          </button>
+        </div>
       </Popover>
     </span>
   );

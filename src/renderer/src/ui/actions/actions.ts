@@ -36,6 +36,8 @@ export interface Action {
 const hasSelection = (s: UiState) => s.selection.bounds !== null;
 /** The model editor is open. */
 const editingModel = (s: UiState) => s.modelEditor !== null;
+/** The model editor is editing a part's polygons. */
+const polygonsOn = (s: UiState) => s.modelEditor?.polygons != null;
 /** The active layer holds pixels (frame-by-frame drawings are only for pixel layers). */
 const rasterActive = (s: UiState) => findLayerKind(s.layers.tree, s.layers.activeId) === 'raster';
 /** The brush the brush commands act on is a personal one (the library counter changes with it). */
@@ -316,7 +318,7 @@ const base: Action[] = [
   // The model editor's own (their shortcuts work only while it's open).
   { id: 'model.done', labelKey: 'action.modelDone', icon: 'check', group: 'model', run: () => engine.closeModelEditor(), enabled: editingModel },
   { id: 'model.duplicate', labelKey: 'action.modelDuplicate', icon: 'copy', group: 'model', shortcut: ['Ctrl+D'], run: () => void engine.modelEditor?.duplicate(), enabled: (s) => (s.modelEditor?.selected.length ?? 0) > 0 },
-  { id: 'model.delete', labelKey: 'action.modelDelete', icon: 'delete', group: 'model', shortcut: ['Delete'], run: () => void engine.modelEditor?.deleteSelected(), enabled: (s) => (s.modelEditor?.selected.length ?? 0) > 0 },
+  { id: 'model.delete', labelKey: 'action.modelDelete', icon: 'delete', group: 'model', shortcut: ['Delete'], run: () => void (engine.modelEditor?.poly ? engine.modelEditor.operate('delete') : engine.modelEditor?.deleteSelected()), enabled: (s) => (s.modelEditor?.selected.length ?? 0) > 0 },
   { id: 'model.rename', labelKey: 'action.modelRename', icon: 'pencil', group: 'model', shortcut: ['F2'], run: () => useUi.setState({ partRename: useUi.getState().modelEditor?.selected[0] ?? null }), enabled: (s) => s.modelEditor?.selected.length === 1 },
   { id: 'model.move', labelKey: 'action.modelMove', icon: 'move-3d', group: 'model', shortcut: ['W'], run: () => engine.modelEditor?.setTool('move'), enabled: editingModel, checked: (s) => s.modelEditor?.tool === 'move' },
   { id: 'model.turn', labelKey: 'action.modelTurn', icon: 'turn-3d', group: 'model', shortcut: ['E'], run: () => engine.modelEditor?.setTool('turn'), enabled: editingModel, checked: (s) => s.modelEditor?.tool === 'turn' },
@@ -326,6 +328,25 @@ const base: Action[] = [
   { id: 'model.spin', labelKey: 'action.modelSpin', icon: 'spin-part', group: 'model', run: () => engine.modelEditor?.startProfile('spin', t('model.spinName')), enabled: (s) => s.modelEditor !== null && s.modelEditor.draft === null, checked: (s) => s.modelEditor?.draft?.kind === 'spin' },
   { id: 'model.mirror', labelKey: 'action.modelMirror', icon: 'mirror', group: 'model', run: () => void engine.modelEditor?.setMirror(!useUi.getState().modelEditor?.mirrored), enabled: (s) => (s.modelEditor?.selected.length ?? 0) > 0, checked: (s) => s.modelEditor?.mirrored === true },
   { id: 'model.ink', labelKey: 'action.modelInk', icon: 'ink', group: 'model', run: () => void engine.modelEditor?.setLook({ outline: !useUi.getState().modelEditor?.look.outline }), enabled: editingModel, checked: (s) => s.modelEditor?.look.outline === true },
+  { id: 'model.polygons', labelKey: 'action.modelPolygons', icon: 'polygons', group: 'model', run: () => void engine.modelEditor?.editPolygons(), enabled: (s) => s.modelEditor !== null && s.modelEditor.draft === null && (s.modelEditor.polygons !== null || s.modelEditor.selected.length === 1 || s.modelEditor.parts.length === 1), checked: (s) => s.modelEditor?.polygons != null },
+  { id: 'model.points', labelKey: 'action.modelPoints', icon: 'points', group: 'model', shortcut: ['Alt+1'], run: () => engine.modelEditor?.setElementMode('points'), enabled: polygonsOn, checked: (s) => s.modelEditor?.polygons?.mode === 'points' },
+  { id: 'model.edges', labelKey: 'action.modelEdges', icon: 'mesh-edges', group: 'model', shortcut: ['Alt+2'], run: () => engine.modelEditor?.setElementMode('edges'), enabled: polygonsOn, checked: (s) => s.modelEditor?.polygons?.mode === 'edges' },
+  { id: 'model.faces', labelKey: 'action.modelFaces', icon: 'faces', group: 'model', shortcut: ['Alt+3'], run: () => engine.modelEditor?.setElementMode('faces'), enabled: polygonsOn, checked: (s) => s.modelEditor?.polygons?.mode === 'faces' },
+  { id: 'model.selectAll', labelKey: 'action.modelSelectAll', icon: 'select-all', group: 'model', shortcut: ['Ctrl+A'], run: () => engine.modelEditor?.poly?.selectAll(), enabled: polygonsOn },
+  { id: 'model.xray', labelKey: 'action.modelXray', icon: 'xray', group: 'model', shortcut: ['Alt+Z'], run: () => engine.modelEditor?.poly?.setXray(!engine.modelEditor.poly.xray), enabled: polygonsOn, checked: (s) => s.modelEditor?.polygons?.xray === true },
+  { id: 'model.mirrorEdits', labelKey: 'action.modelMirrorEdits', icon: 'mirror', group: 'model', run: () => engine.modelEditor?.poly?.setMirror(!engine.modelEditor.poly.mirror), enabled: polygonsOn, checked: (s) => s.modelEditor?.polygons?.mirror === true },
+  { id: 'model.op.extrude', labelKey: 'action.modelOp.extrude', icon: 'extrude-faces', group: 'model', shortcut: ['Ctrl+E'], run: () => void engine.modelEditor?.operate('extrude'), enabled: polygonsOn },
+  { id: 'model.op.inset', labelKey: 'action.modelOp.inset', icon: 'inset', group: 'model', shortcut: ['I'], run: () => void engine.modelEditor?.operate('inset'), enabled: polygonsOn },
+  { id: 'model.op.bevel', labelKey: 'action.modelOp.bevel', icon: 'bevel', group: 'model', shortcut: ['Ctrl+B'], run: () => void engine.modelEditor?.operate('bevel'), enabled: polygonsOn },
+  { id: 'model.op.loopCut', labelKey: 'action.modelOp.loopCut', icon: 'loop-cut', group: 'model', shortcut: ['Ctrl+R'], run: () => void engine.modelEditor?.operate('loopCut'), enabled: polygonsOn },
+  { id: 'model.op.knife', labelKey: 'action.modelOp.knife', icon: 'knife', group: 'model', shortcut: ['K'], run: () => void engine.modelEditor?.operate('knife'), enabled: polygonsOn },
+  { id: 'model.op.merge', labelKey: 'action.modelOp.merge', icon: 'merge', group: 'model', shortcut: ['M'], run: () => void engine.modelEditor?.operate('merge'), enabled: polygonsOn },
+  { id: 'model.op.split', labelKey: 'action.modelOp.split', icon: 'split', group: 'model', shortcut: ['Y'], run: () => void engine.modelEditor?.operate('split'), enabled: polygonsOn },
+  { id: 'model.op.fill', labelKey: 'action.modelOp.fill', icon: 'fill', group: 'model', shortcut: ['Alt+F'], run: () => void engine.modelEditor?.operate('fill'), enabled: polygonsOn },
+  { id: 'model.op.delete', labelKey: 'action.modelOp.delete', icon: 'delete', group: 'model', shortcut: ['X'], run: () => void engine.modelEditor?.operate('delete'), enabled: polygonsOn },
+  { id: 'model.op.flip', labelKey: 'action.modelOp.flip', icon: 'flip-faces', group: 'model', shortcut: ['Shift+N'], run: () => void engine.modelEditor?.operate('flip'), enabled: polygonsOn },
+  { id: 'model.op.triangulate', labelKey: 'action.modelOp.triangulate', icon: 'triangulate', group: 'model', shortcut: ['Ctrl+T'], run: () => void engine.modelEditor?.operate('triangulate'), enabled: polygonsOn },
+  { id: 'model.sameColor', labelKey: 'action.modelSameColor', icon: 'fill', group: 'model', shortcut: ['Shift+G'], run: () => void engine.modelEditor?.selectSameColor(), enabled: (s) => s.modelEditor?.polygons?.mode === 'faces' && s.modelEditor.polygons.count > 0 },
   { id: 'model.viewFront', labelKey: 'action.modelViewFront', icon: 'view-front', group: 'model', shortcut: ['1'], run: () => engine.modelEditor?.setView('front'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'front' },
   { id: 'model.viewSide', labelKey: 'action.modelViewSide', icon: 'view-side', group: 'model', shortcut: ['3'], run: () => engine.modelEditor?.setView('side'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'side' },
   { id: 'model.viewTop', labelKey: 'action.modelViewTop', icon: 'view-top', group: 'model', shortcut: ['7'], run: () => engine.modelEditor?.setView('top'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'top' },

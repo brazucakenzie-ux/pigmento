@@ -5,6 +5,7 @@ import { AnimationController, type AnimHost } from '@engine/anim/AnimationContro
 import { buildShape, modelFromShape } from '@engine/model/library';
 import { HOME_PLACE, modelBounds, modelTriangles, type Model } from '@engine/model/model';
 import { ModelEditor } from '@engine/model/editor/ModelEditor';
+import { movePoints } from '@engine/model/meshEdit';
 import { VIEW_ANGLES, fitView, namedView, orbit, pan, projectPoint, viewName, viewRay, zoomAt, type ModelCamera } from '@engine/model/editor/modelCamera';
 import type { Vec3 } from '@engine/anim/space';
 
@@ -86,7 +87,7 @@ function setup(model: Model) {
   const p = anim.addModel(model, doc.layers[0].id, { x: 400, y: 300 })!;
   let changes = 0;
   const told: string[] = [];
-  const editor = new ModelEditor({ anim, doc, editorChanged: () => void changes++, notify: (_k, key) => void told.push(key) }, p.id, W, H);
+  const editor = new ModelEditor({ anim, doc, history, editorChanged: () => void changes++, notify: (_k, key) => void told.push(key) }, p.id, W, H);
   return { doc, anim, history, editor, piece: p, changes: () => changes, told };
 }
 
@@ -386,5 +387,244 @@ describe('mirror, colours and ink in the model editor', () => {
     expect(history.length).toBe(steps + 3);
     history.undo();
     expect(anim.piece(piece.id)!.model!.look.outlineWidth).toBe(4);
+  });
+});
+
+describe('selecting points, edges and faces', () => {
+  const click = (editor: ModelEditor, x: number, y: number, mods: { shift?: boolean; alt?: boolean } = {}) => {
+    editor.pointerDown({ x, y }, 0, 11, { shift: !!mods.shift, space: false, alt: !!mods.alt });
+    editor.pointerUp({ x, y }, 11);
+  };
+  const box = (editor: ModelEditor, x0: number, y0: number, x1: number, y1: number, shift = false) => {
+    editor.pointerDown({ x: x0, y: y0 }, 0, 12, { shift, space: false });
+    editor.pointerMove({ x: x1, y: y1 }, 12);
+    editor.pointerUp({ x: x1, y: y1 }, 12);
+  };
+
+  it('edits one part’s polygons (Tab), and says so when no one part is selected', () => {
+    const { editor, told } = setup(twoBoxes());
+    expect(editor.editPolygons()).toBe(false);
+    expect(told).toEqual(['notice.modelPickPart']);
+    editor.select(['right']);
+    expect(editor.editPolygons()).toBe(true);
+    expect(editor.info().polygons).toMatchObject({ partId: 'right', mode: 'faces', count: 0 });
+    // Selecting another part goes back to parts; so does Esc.
+    editor.select([]);
+    expect(editor.info().polygons).toBeNull();
+    editor.select(['right']);
+    editor.editPolygons();
+    expect(editor.cancel()).toBe(true);
+    expect(editor.info().polygons).toBeNull();
+  });
+
+  it('picks the face in front, and box-selects only what shows (or everything in X-ray)', () => {
+    const { editor, anim, piece } = setup(twoBoxes());
+    front(editor);
+    const id = anim.piece(piece.id)!.model!.parts[0].id;
+    editor.select([id]);
+    editor.editPolygons();
+    const mesh = anim.piece(piece.id)!.model!.parts[0].mesh;
+    const facing = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][2] === -50));
+    click(editor, 400, 300);
+    expect(editor.poly!.ids).toEqual([facing]);
+    click(editor, 700, 100);
+    expect(editor.poly!.ids).toEqual([]);
+    box(editor, 300, 200, 500, 400);
+    expect(editor.poly!.ids).toEqual([facing]);
+    editor.setElementMode('points');
+    expect(editor.poly!.ids).toHaveLength(4);
+    box(editor, 300, 200, 500, 400);
+    expect(editor.poly!.ids).toHaveLength(4);
+    editor.poly!.setXray(true);
+    box(editor, 300, 200, 500, 400);
+    expect(editor.poly!.ids).toHaveLength(8);
+    // Shift adds to the selection, or takes out what's in it already.
+    editor.poly!.setXray(false);
+    click(editor, 450, 350);
+    expect(editor.poly!.ids).toHaveLength(1);
+    click(editor, 350, 250, { shift: true });
+    expect(editor.poly!.ids).toHaveLength(2);
+    click(editor, 350, 250, { shift: true });
+    expect(editor.poly!.ids).toHaveLength(1);
+    editor.poly!.selectAll();
+    expect(editor.poly!.ids).toHaveLength(8);
+  });
+
+  it('picks a ring of faces with Alt, and both halves with Mirror edits', () => {
+    const m = modelFromShape('cylinder', { width: 100, height: 100, depth: 100, sides: 8 }, CLAY, 'Can');
+    const { editor, piece, anim } = setup(m);
+    front(editor);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    // Alt+click beside an upright edge on the front: the ring of sides round the can.
+    const mesh = anim.piece(piece.id)!.model!.parts[0].mesh;
+    const sides = mesh.faces.filter((f) => f.v.length === 4).length;
+    const s = editor.poly!;
+    const near = s.part()!.mesh.points.map((p) => ({ p, at: projectPoint(editor.camera, W, H, p)! })).filter(({ p }) => p[2] < 0 && p[1] > 0).sort((a, b) => a.at.x - b.at.x)[1];
+    click(editor, near.at.x, 300, { alt: true });
+    expect(editor.poly!.ids).toHaveLength(sides);
+    // Mirror edits: a face on the right brings its twin on the left.
+    s.setMirror(true);
+    const right = mesh.faces.findIndex((f) => f.v.length === 4 && f.v.every((v) => mesh.points[v][0] > 1));
+    s.select([right]);
+    expect(s.ids).toHaveLength(2);
+    expect(s.ids.map((f) => Math.sign(mesh.faces[f].v.reduce((t, v) => t + mesh.points[v][0], 0))).sort()).toEqual([-1, 1]);
+  });
+});
+
+describe('moving points, edges and faces', () => {
+  const pointsOf = (editor: ModelEditor) => editor.shown!.parts[0].mesh.points;
+
+  it('moves the selected face with the gizmo, making the part a plain mesh, in one step', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, history, anim, piece } = setup(m);
+    front(editor);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    editor.poly!.setXray(true);
+    const mesh = m.parts[0].mesh;
+    const right = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][0] === 50));
+    editor.poly!.select([right]);
+    // The gizmo on the face's middle (450, 300): its X arrow to the right.
+    const steps = history.length;
+    editor.pointerDown({ x: 520, y: 300 }, 0, 21, { shift: false, space: false });
+    editor.pointerMove({ x: 563, y: 300 }, 21);
+    editor.pointerUp({ x: 563, y: 300 }, 21);
+    expect(history.length).toBe(steps + 1);
+    const part = anim.piece(piece.id)!.model!.parts[0];
+    expect(part.shape).toBeNull();
+    // Snapped to the grid: the face's middle from x = 50 to 100.
+    const xs = mesh.faces[right].v.map((v) => part.mesh.points[v][0]);
+    expect(xs).toEqual([100, 100, 100, 100]);
+    expect(editor.info().polygons!.count).toBe(1);
+    history.undo();
+    expect(anim.piece(piece.id)!.model!.parts[0].shape).not.toBeNull();
+  });
+
+  it('keeps both halves mirrored with Mirror edits, the middle on the middle', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor } = setup(m);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    editor.setElementMode('points');
+    editor.poly!.setMirror(true);
+    // A corner on the right: its twin on the left comes too.
+    const corner = m.parts[0].mesh.points.findIndex((p) => p[0] === 50 && p[1] === -50 && p[2] === -50);
+    editor.poly!.select([corner]);
+    expect(editor.poly!.ids).toHaveLength(2);
+    // Moved out to the right by the numbers: the twin goes out to the left.
+    expect(editor.movePointsTo(0, 30)).toBe(true);
+    const pts = pointsOf(editor);
+    const twin = pts.findIndex((p) => p[0] === -80);
+    expect(pts[corner]).toEqual([80, -50, -50]);
+    expect(pts[twin]).toEqual([-80, -50, -50]);
+    // Points on the middle stay on it.
+    expect(movePoints({ points: [[0, 5, 0], [10, 5, 0], [-10, 5, 0]], faces: [] }, [0, 1, 2], [1, 0, 0, 7, 0, 1, 0, 2, 0, 0, 1, 0], true).points).toEqual([[0, 7, 0], [17, 7, 0], [-17, 7, 0]]);
+  });
+
+  it('nudges the selection across the view with the arrows, parts too', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, anim, piece } = setup(m);
+    front(editor);
+    editor.select([m.parts[0].id]);
+    expect(editor.nudge(1, 0, 20)).toBe(true);
+    expect(anim.piece(piece.id)!.model!.parts[0].place.position).toEqual([20, 0, 0]);
+    editor.editPolygons();
+    editor.setElementMode('points');
+    editor.poly!.select([0]);
+    const before = pointsOf(editor)[0];
+    expect(editor.nudge(0, -1, 5)).toBe(true);
+    expect(pointsOf(editor)[0]).toEqual([before[0], before[1] - 5, before[2]]);
+  });
+});
+
+describe('operations on points, edges and faces', () => {
+  it('extrudes at once, then takes another distance in place of its own step', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, history, anim, piece, told } = setup(m);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    const mesh = m.parts[0].mesh;
+    const topFace = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][1] === -50));
+    editor.poly!.select([topFace]);
+    const steps = history.length;
+    expect(editor.operate('extrude')).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    const minY = () => Math.min(...anim.piece(piece.id)!.model!.parts[0].mesh.points.map((p) => p[1]));
+    expect(minY()).toBe(-70);
+    expect(editor.info().polygons!.op).toMatchObject({ kind: 'extrude', params: { distance: 20 } });
+    // Another distance: the same one step, done again.
+    expect(editor.adjustOp({ distance: 45 })).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    expect(minY()).toBe(-95);
+    expect(editor.poly!.ids).toHaveLength(1);
+    // Something else done since: its amount can't change any more.
+    editor.nudge(1, 0, 5);
+    expect(editor.info().polygons!.op).toBeNull();
+    expect(editor.adjustOp({ distance: 10 })).toBe(false);
+    // An operation with nothing to work on says so.
+    editor.poly!.select([]);
+    expect(editor.operate('inset')).toBe(false);
+    expect(told.at(-1)).toBe('notice.modelOp.faces');
+    // Undo takes the whole operation back.
+    history.undo();
+    history.undo();
+    expect(minY()).toBe(-50);
+  });
+
+  it('works on both halves with Mirror edits', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, anim, piece } = setup(m);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    editor.poly!.setMirror(true);
+    const mesh = m.parts[0].mesh;
+    const right = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][0] === 50));
+    editor.poly!.select([right]);
+    expect(editor.operate('extrude')).toBe(true);
+    const xs = anim.piece(piece.id)!.model!.parts[0].mesh.points.map((p) => p[0]);
+    expect(Math.max(...xs)).toBe(70);
+    expect(Math.min(...xs)).toBe(-70);
+  });
+});
+
+describe('faces’ colours in the model editor', () => {
+  it('colours the selected faces (both halves with Mirror edits) and selects faces of the same colour', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, anim, piece, history } = setup(m);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    editor.poly!.setMirror(true);
+    const mesh = m.parts[0].mesh;
+    const right = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][0] === 50));
+    editor.poly!.select([right]);
+    const steps = history.length;
+    expect(editor.colorFaces({ r: 10, g: 20, b: 30, a: 9 })).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    const faces = anim.piece(piece.id)!.model!.parts[0].mesh.faces;
+    expect(faces.filter((f) => f.color?.r === 10)).toHaveLength(2);
+    expect(editor.info().polygons!.faceColor).toEqual({ r: 10, g: 20, b: 30, a: 255 });
+    editor.poly!.setMirror(false);
+    editor.poly!.select([right]);
+    expect(editor.selectSameColor()).toBe(true);
+    expect(editor.poly!.ids).toHaveLength(2);
+  });
+});
+
+describe('picking a colour', () => {
+  it('makes one undo step however many colours it goes through', () => {
+    const { editor, history, anim, piece } = setup(twoBoxes());
+    editor.select(['right']);
+    const steps = history.length;
+    editor.startLiveChange();
+    for (const r of [10, 40, 90]) editor.setColor({ r, g: 0, b: 0, a: 255 });
+    editor.endLiveChange();
+    expect(history.length).toBe(steps + 1);
+    expect(anim.piece(piece.id)!.model!.parts[1].color.r).toBe(90);
+    editor.setColor({ r: 5, g: 5, b: 5, a: 255 });
+    expect(history.length).toBe(steps + 2);
+    history.undo();
+    history.undo();
+    expect(anim.piece(piece.id)!.model!.parts[1].color).toEqual(CLAY);
   });
 });

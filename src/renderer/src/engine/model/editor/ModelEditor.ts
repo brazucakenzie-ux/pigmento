@@ -1,6 +1,6 @@
 import type { RGBA } from '../../core/color';
 import type { Point, Rect } from '../../core/geometry';
-import { frameChain, frameInvert, IDENTITY_FRAME, type Frame } from '../../anim/frames';
+import { frameApply, frameChain, frameInvert, IDENTITY_FRAME, type Frame } from '../../anim/frames';
 import type { Piece } from '../../anim/piece';
 import type { Light, Vec3 } from '../../anim/space';
 import type { I18nKey, I18nParams } from '../../../i18n';
@@ -10,8 +10,12 @@ import { modelAt, modelBounds, partFrames, type Model, type ModelLook, type Part
 import { modelPick, screenModelAt, type ScreenModel } from '../modelDraw';
 import { focalLength, fitView, gridPlane, namedView, orbit, pan, projectPoint, startView, viewFrame, viewName, viewRay, viewRotation, viewSpace, zoomAt, type ModelCamera, type ModelViewName } from './modelCamera';
 import { alongLine, axisRotation, gizmoShape, hitGizmo, onViewPlane, viewDirection, type GizmoHandle, type GizmoMode, type GizmoShape } from './gizmo';
-import { addPart, addProfilePart, clonePlace, colorParts, deleteParts, keyPart, mirrorParts, placePartAt, setPartPivot, setPartSpin, unkeyPart, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
+import { addPart, addProfilePart, clonePlace, colorParts, setPartMesh, deleteParts, keyPart, mirrorParts, placePartAt, setPartPivot, setPartSpin, unkeyPart, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
 import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type ProfilePlane } from '../profile';
+import { PolygonEdit } from './PolygonEdit';
+import { movePoints, pointsMiddle, type ElementMode } from '../meshEdit';
+import { bevelEdges, colorFaces, facesAlike, deleteElements, extrudeFaces, fillHoles, flipFaces, insetFaces, knife, loopCut, mergePoints, splitFaces, triangulateFaces, type OpResult } from '../meshOps';
+import type { Mesh } from '../mesh';
 
 /**
  * The model editor: one model piece's model, seen in a view of its own that turns, slides and
@@ -23,6 +27,8 @@ import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type 
  */
 
 export interface ModelEditorHost {
+  /** Where undo stands, and undoing (an operation adjusted takes back its own step first). */
+  readonly history: { readonly index: number; undo(): boolean };
   /** The model's piece, changes to it, and the frame shown (the model is shown as it is then). */
   readonly anim: { piece(id: string | null): Piece | null; setModel(id: string, model: Model, label?: I18nKey): boolean; readonly frame: number };
   readonly doc: { readonly light: Light; readonly timeline: { readonly fps: number } };
@@ -48,6 +54,19 @@ export interface ModelEditorPart {
   keyed: boolean;
   /** Turns a second, each way it can turn on and on. */
   spin: { spin: number; tilt: number; turn: number };
+}
+
+/** Polygon editing's operations. */
+export type PolyOp = 'extrude' | 'inset' | 'bevel' | 'loopCut' | 'knife' | 'merge' | 'split' | 'fill' | 'delete' | 'flip' | 'triangulate';
+
+/** The amounts an operation can be adjusted by (only those that apply to it are used). */
+export interface PolyOpParams {
+  distance: number;
+  amount: number;
+  cuts: number;
+  /** Where a single loop cut goes, 0 … 1 along the edges it cuts. */
+  position: number;
+  merge: 'middle' | 'nearby';
 }
 
 export interface ExtrudeSettings {
@@ -88,6 +107,8 @@ export interface ModelEditorInfo {
   /** The grid's spacing, in model pixels. */
   grid: number;
   draft: ModelEditorDraft | null;
+  /** Polygon editing: the part, what's picked (points, edges or faces), how many are selected, X-ray and Mirror edits. */
+  polygons: { partId: string; mode: ElementMode; count: number; xray: boolean; mirror: boolean; middle: Vec3 | null; faceColor: RGBA | null; op: { kind: PolyOp; params: PolyOpParams } | null } | null;
   extrude: ExtrudeSettings;
   spin: SpinSettings;
   /** Every selected part is mirrored. */
@@ -104,7 +125,7 @@ export interface ModelEditorColors {
 }
 
 /** Draws a model's triangles onto the view (the GPU, or the CPU if it can't). */
-export type PaintModel = (ctx: CanvasRenderingContext2D, sm: ScreenModel, area: Rect) => void;
+export type PaintModel = (ctx: CanvasRenderingContext2D, sm: ScreenModel, area: Rect, alpha?: number) => void;
 
 const AXIS_COLORS = ['#e5484d', '#46a758', '#3e7bfa'];
 const HOT = '#ffc53d';
@@ -126,11 +147,14 @@ const WORLD_AXES: Vec3[] = [
 ];
 
 interface ViewDrag {
-  kind: 'orbit' | 'pan' | 'click';
+  kind: 'orbit' | 'pan' | 'click' | 'elements';
   id: number;
   start: Point;
   last: Point;
   shift: boolean;
+  alt?: boolean;
+  /** Polygon editing: the box being dragged out, once the pointer has moved. */
+  box?: { x: number; y: number; w: number; h: number } | null;
 }
 
 interface GizmoDrag {
@@ -149,6 +173,8 @@ interface GizmoDrag {
   gizmo: GizmoShape;
   along: number;
   onPlane: Vec3;
+  /** Polygon editing: the part, its frame in the model and its mesh, and the points that move. */
+  poly?: { partId: string; frame: Frame; mesh: Mesh; points: number[] };
 }
 
 interface Draft {
@@ -167,6 +193,12 @@ export class ModelEditor {
   extrude: ExtrudeSettings = { depth: 20, bevel: 0, bevelSteps: 1 };
   spin: SpinSettings = { sides: 12, angle: Math.PI * 2, axis: 'vertical' };
   private draft: Draft | null = null;
+  /** Polygon editing of one part, while it's on. */
+  poly: PolygonEdit | null = null;
+  /** The last operation, while its amount can still be changed (nothing else done since). */
+  private lastOp: { kind: PolyOp; params: PolyOpParams; base: Model; partId: string; mode: ElementMode; ids: number[]; at: number } | null = null;
+  /** Each operation's amounts as last used. */
+  private opParams: PolyOpParams = { distance: 20, amount: 5, cuts: 1, position: 0.5, merge: 'middle' };
   /** The model with the part the outline would make. */
   private draftModel: Model | null = null;
   selected: string[] = [];
@@ -234,7 +266,183 @@ export class ModelEditor {
     if (!m) return false;
     const ids = new Set(m.parts.map((p) => p.id));
     this.selected = this.selected.filter((id) => ids.has(id));
+    if (this.poly && !this.poly.refresh()) this.poly = null;
     return true;
+  }
+
+  // ---- polygon editing ----------------------------------------------------------------------
+
+  /**
+   * Edit the selected part's points, edges and faces (the only part, if there's one), or go back
+   * to whole parts. False (and says why) when there isn't one part to edit.
+   */
+  editPolygons(on = !this.poly): boolean {
+    if (!on) {
+      if (!this.poly) return false;
+      this.poly = null;
+      this.changed();
+      return true;
+    }
+    const m = this.model;
+    const id = this.selected.length === 1 ? this.selected[0] : m?.parts.length === 1 ? m.parts[0].id : null;
+    if (!m || !id || this.draft) {
+      this.host.notify('info', 'notice.modelPickPart');
+      return false;
+    }
+    const last = this.poly;
+    this.selected = [id];
+    this.poly = new PolygonEdit(
+      {
+        camera: () => this.camera,
+        size: () => this.size,
+        shown: () => this.shown,
+        screenOf: (model) => this.screen(model, null),
+        changed: () => this.changed(),
+      },
+      id,
+    );
+    if (last) {
+      this.poly.mode = last.mode;
+      this.poly.xray = last.xray;
+      this.poly.mirror = last.mirror;
+    }
+    this.changed();
+    return true;
+  }
+
+  /** The first selected face's colour as it shows (faces mode), or null. */
+  private polyFaceColor(): RGBA | null {
+    const poly = this.poly;
+    const part = this.model?.parts.find((p) => p.id === poly?.partId);
+    const f = poly && part && poly.mode === 'faces' && poly.ids.length ? part.mesh.faces[poly.ids[0]] : undefined;
+    return f && part ? { ...(f.color ?? part.color) } : null;
+  }
+
+  /** The selected points' middle in the part's own space, or null with none selected. */
+  private polyMiddle(): Vec3 | null {
+    const part = this.model?.parts.find((p) => p.id === this.poly?.partId);
+    return part && this.poly ? pointsMiddle(part.mesh, this.poly.selectedPoints()) : null;
+  }
+
+  setElementMode(mode: ElementMode): void {
+    this.poly?.setMode(mode);
+  }
+
+  /** A part's new mesh as one undo step, the polygon selection kept (its elements are still there). */
+  private commitMesh(rest: Model, partId: string, mesh: Mesh, label: I18nKey, ids?: readonly number[], mode?: ElementMode): boolean {
+    const poly = this.poly;
+    if (poly) poly.adopt(mesh, ids ?? poly.ids, mode);
+    return this.apply(setPartMesh(rest, partId, mesh), label);
+  }
+
+  /**
+   * An operation on the selection, at once with its last amounts (one undo step). Says why when
+   * there's nothing for it to work on. Its amounts can be changed afterwards (adjustOp).
+   */
+  operate(kind: PolyOp): boolean {
+    const poly = this.poly;
+    const rest = this.model;
+    const part = rest?.parts.find((p) => p.id === poly?.partId);
+    if (!poly || !rest || !part) return false;
+    const r = runOp(kind, part.mesh, poly.mode, poly.ids, this.opParams);
+    if (!r) {
+      this.host.notify('info', OP_NOTICE[kind]);
+      return false;
+    }
+    const before = { mode: poly.mode, ids: [...poly.ids] };
+    if (!this.commitMesh(rest, part.id, r.mesh, OP_LABEL[kind], r.ids, r.mode)) return false;
+    this.lastOp = ADJUSTABLE.has(kind) ? { kind, params: { ...this.opParams }, base: rest, partId: part.id, ...before, at: this.host.history.index } : null;
+    this.changed();
+    return true;
+  }
+
+  /** The last operation done again with other amounts, in place of its step (only while nothing else has been done since). */
+  adjustOp(change: Partial<PolyOpParams>): boolean {
+    const op = this.lastOp;
+    const poly = this.poly;
+    if (!op || !poly || this.host.history.index !== op.at) {
+      this.lastOp = null;
+      this.changed();
+      return false;
+    }
+    const params = { ...op.params, ...change };
+    const part = op.base.parts.find((p) => p.id === op.partId);
+    const r = part ? runOp(op.kind, part.mesh, op.mode, op.ids, params) : null;
+    if (!r) return false;
+    this.host.history.undo();
+    this.opParams = { ...this.opParams, ...change };
+    if (!this.poly) return false;
+    if (!this.commitMesh(op.base, op.partId, r.mesh, OP_LABEL[op.kind], r.ids, r.mode)) return false;
+    this.lastOp = { ...op, params, at: this.host.history.index };
+    this.changed();
+    return true;
+  }
+
+  /** The selected faces' colour (null: their part's again), one undo step; both halves with Mirror edits. */
+  colorFaces(color: RGBA | null): boolean {
+    const poly = this.poly;
+    const rest = this.model;
+    const part = rest?.parts.find((p) => p.id === poly?.partId);
+    if (!poly || !rest || !part || poly.mode !== 'faces' || !poly.ids.length) return false;
+    const mesh = colorFaces(part.mesh, poly.ids, color && { ...color, a: 255 });
+    return mesh !== part.mesh && this.commitMesh(rest, part.id, mesh, 'history.modelFaceColor');
+  }
+
+  /** Select every face showing the same colour as a selected one. */
+  selectSameColor(): boolean {
+    const poly = this.poly;
+    const part = this.model?.parts.find((p) => p.id === poly?.partId);
+    if (!poly || !part || poly.mode !== 'faces' || !poly.ids.length) return false;
+    poly.select(facesAlike(part.mesh, poly.ids, part.color));
+    return true;
+  }
+
+  /** The selected points' middle (in the part's own space) put at `at` on one axis, moving them all. */
+  movePointsTo(axis: 0 | 1 | 2, at: number): boolean {
+    const poly = this.poly;
+    const rest = this.model;
+    const part = rest?.parts.find((p) => p.id === poly?.partId);
+    const pts = poly?.selectedPoints() ?? [];
+    const mid = part ? pointsMiddle(part.mesh, pts) : null;
+    if (!poly || !rest || !part || !mid || mid[axis] === at) return false;
+    const d: Vec3 = [0, 0, 0];
+    d[axis] = at - mid[axis];
+    return this.commitMesh(rest, part.id, movePoints(part.mesh, pts, [1, 0, 0, d[0], 0, 1, 0, d[1], 0, 0, 1, d[2]], poly.mirror), 'history.modelMovePoints');
+  }
+
+  /**
+   * The arrow keys: the selected points (or parts) moved `step` model pixels across the view
+   * (dx right, dy down), one undo step a press.
+   */
+  nudge(dx: number, dy: number, step: number): boolean {
+    const rest = this.model;
+    const shown = this.shown;
+    if (!rest || !shown || (!dx && !dy)) return false;
+    const R = viewRotation(this.camera);
+    const off: Vec3 = [0, 1, 2].map((i) => (R[0][i] * dx + R[1][i] * dy) * step) as Vec3;
+    const T: Frame = [1, 0, 0, off[0], 0, 1, 0, off[1], 0, 0, 1, off[2]];
+    const poly = this.poly;
+    if (poly) {
+      const part = rest.parts.find((p) => p.id === poly.partId);
+      const F = partFrames(shown).get(poly.partId);
+      const inv = F ? frameInvert(F) : null;
+      const pts = poly.selectedPoints();
+      if (!part || !F || !inv || !pts.length) return false;
+      return this.commitMesh(rest, part.id, movePoints(part.mesh, pts, frameChain(inv, frameChain(T, F)), poly.mirror), 'history.modelMovePoints');
+    }
+    if (!this.selected.length) return false;
+    const frames = partFrames(shown);
+    let next = rest;
+    for (const pid of this.selected.filter((id) => !this.ancestorSelected(shown, id))) {
+      const p = shown.parts.find((q) => q.id === pid);
+      const f = frames.get(pid);
+      if (!p || !f) continue;
+      const parent = p.parent ? frames.get(p.parent) : undefined;
+      const inv = parent ? frameInvert(parent) : null;
+      const local = placeFromFrame(frameChain(inv ?? ([...IDENTITY_FRAME] as Frame), frameChain(T, f)), p.pivot);
+      next = placePartAt(next, pid, local, this.host.anim.frame, this.host.doc.timeline.fps);
+    }
+    return this.apply(next, 'history.modelMovePart');
   }
 
   info(): ModelEditorInfo {
@@ -252,6 +460,7 @@ export class ModelEditor {
       snap: this.snap,
       grid: this.grid,
       draft: this.draft ? { kind: this.draft.kind, points: this.draft.points.length, source: this.draft.source, ready: this.draftProfile() !== null } : null,
+      polygons: this.poly ? { partId: this.poly.partId, mode: this.poly.mode, count: this.poly.ids.length, xray: this.poly.xray, mirror: this.poly.mirror, middle: this.polyMiddle(), faceColor: this.polyFaceColor(), op: this.lastOp && this.lastOp.at === this.host.history.index ? { kind: this.lastOp.kind, params: { ...this.lastOp.params } } : null } : null,
       extrude: { ...this.extrude },
       spin: { ...this.spin },
       mirrored: !!m && this.selected.length > 0 && this.selected.every((id) => m.parts.find((q) => q.id === id)?.mirror === true),
@@ -261,6 +470,7 @@ export class ModelEditor {
   }
 
   private changed(): void {
+    if (this.lastOp && this.host.history.index !== this.lastOp.at) this.lastOp = null;
     this.host.editorChanged();
   }
 
@@ -286,6 +496,7 @@ export class ModelEditor {
     const next = ids.filter((id, i) => known.has(id) && ids.indexOf(id) === i);
     if (next.length === this.selected.length && next.every((id, i) => id === this.selected[i])) return;
     this.selected = next;
+    if (this.poly && !(next.length === 1 && next[0] === this.poly.partId)) this.poly = null;
     this.changed();
   }
 
@@ -314,7 +525,23 @@ export class ModelEditor {
     const m = this.model;
     // Nothing changed: the same parts (as the part operations leave them) and the same look.
     if (!m || next === m || (next.look === m.look && next.parts.length === m.parts.length && next.parts.every((p, i) => p === m.parts[i]))) return false;
-    return this.host.anim.setModel(this.pieceId, next, label);
+    // A live change (a colour being picked): the session's last step gives way to this one.
+    const live = this.live;
+    if (live?.step && live.step.label === label && this.host.history.index === live.step.at) this.host.history.undo();
+    const done = this.host.anim.setModel(this.pieceId, next, label);
+    if (done && live) live.step = { at: this.host.history.index, label };
+    return done;
+  }
+
+  /** While a colour is being picked: its changes make one undo step, each replacing the last. */
+  private live: { step: { at: number; label: I18nKey } | null } | null = null;
+
+  startLiveChange(): void {
+    this.live = { step: null };
+  }
+
+  endLiveChange(): void {
+    this.live = null;
   }
 
   /** A library part in the middle of the view, on the grid, selected. */
@@ -590,6 +817,17 @@ export class ModelEditor {
   gizmo(model: Model | null = this.shown): { shape: GizmoShape; pivot: Vec3; axes: Vec3[]; frames: Map<string, Frame> } | null {
     if (!model || !this.selected.length) return null;
     const frames = partFrames(model);
+    if (this.poly) {
+      // Polygon editing: on the middle of the selected points.
+      const part = model.parts.find((p) => p.id === this.poly!.partId);
+      const F = part ? frames.get(part.id) : undefined;
+      const mid = part ? pointsMiddle(part.mesh, this.poly.selectedPoints()) : null;
+      if (!part || !F || !mid) return null;
+      const pivot = frameApply(F, mid[0], mid[1], mid[2]);
+      const axes = this.tool === 'scale' ? frameAxes(F) : WORLD_AXES;
+      const shape = gizmoShape(this.camera, this.w, this.h, pivot, axes);
+      return shape ? { shape, pivot, axes, frames } : null;
+    }
     const chosen = this.selected.map((id) => ({ f: frames.get(id), p: model.parts.find((q) => q.id === id) })).filter((x): x is { f: Frame; p: NonNullable<typeof x.p> } => !!x.f && !!x.p);
     if (!chosen.length) return null;
     const origins = chosen.map((x) => x.f);
@@ -614,7 +852,7 @@ export class ModelEditor {
   }
 
   /** Right button turns the view, middle (or Space with the left) slides it; the left one drags the gizmo or selects. */
-  pointerDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean; ctrl?: boolean }): void {
+  pointerDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean; ctrl?: boolean; alt?: boolean }): void {
     if (this.drag) return;
     const d = this.draft;
     if (d && button === 0 && !mods.space) {
@@ -633,6 +871,38 @@ export class ModelEditor {
     }
     // While an outline is made, the view stays straight on (it slides and zooms, but doesn't turn).
     if (d && button === 2) return;
+    // Polygon editing: the gizmo moves the selected points; otherwise a click picks, a drag on empty space boxes, Alt picks a loop.
+    if (this.poly && button === 0 && !mods.space) {
+      const g = this.gizmo();
+      const m = this.posed;
+      const handle = g ? hitGizmo(g.shape, this.tool, sp) : null;
+      const part = m?.parts.find((p) => p.id === this.poly!.partId);
+      const F = part ? g?.frames.get(part.id) : undefined;
+      if (g && m && part && F && handle) {
+        const dir = handle.kind === 'axis' ? g.axes[handle.axis] : viewDirection(this.camera);
+        this.drag = {
+          kind: 'gizmo',
+          id,
+          handle,
+          mode: this.tool,
+          start: sp,
+          model: m,
+          frames: g.frames,
+          moving: [],
+          pivot: g.pivot,
+          axes: g.axes,
+          gizmo: g.shape,
+          along: alongLine(this.camera, this.w, this.h, g.pivot, dir, sp),
+          onPlane: onViewPlane(this.camera, this.w, this.h, g.pivot, sp),
+          poly: { partId: part.id, frame: F, mesh: part.mesh, points: this.poly.selectedPoints() },
+        };
+        this.hover = handle;
+        this.changed();
+        return;
+      }
+      this.drag = { kind: 'elements', id, start: sp, last: sp, shift: mods.shift, alt: mods.alt === true, box: null };
+      return;
+    }
     if (button === 0 && !mods.space) {
       const g = this.gizmo();
       const m = this.posed;
@@ -688,6 +958,12 @@ export class ModelEditor {
       this.changed();
       return;
     }
+    if (d.kind === 'elements') {
+      if (Math.hypot(sp.x - d.start.x, sp.y - d.start.y) <= CLICK_SLOP && !d.box) return;
+      d.box = { x: Math.min(d.start.x, sp.x), y: Math.min(d.start.y, sp.y), w: Math.abs(sp.x - d.start.x), h: Math.abs(sp.y - d.start.y) };
+      this.changed();
+      return;
+    }
     const dx = sp.x - d.last.x;
     const dy = sp.y - d.last.y;
     d.last = sp;
@@ -712,6 +988,12 @@ export class ModelEditor {
         return a && b && !samePlace(a.place, b.place);
       });
       const rest = this.model;
+      if (d.poly) {
+        const mesh = next?.parts.find((p) => p.id === d.poly!.partId)?.mesh;
+        if (rest && mesh && moved && mesh !== d.poly.mesh) this.commitMesh(rest, d.poly.partId, mesh, d.mode === 'move' ? 'history.modelMovePoints' : d.mode === 'turn' ? 'history.modelTurnPoints' : 'history.modelScalePoints');
+        this.changed();
+        return;
+      }
       if (next && rest && moved && changed) {
         let written = rest;
         for (const pid of d.moving) {
@@ -719,6 +1001,19 @@ export class ModelEditor {
           if (p) written = placePartAt(written, pid, p.place, this.host.anim.frame, this.host.doc.timeline.fps);
         }
         this.apply(written, d.mode === 'move' ? 'history.modelMovePart' : d.mode === 'turn' ? 'history.modelTurnPart' : 'history.modelScalePart');
+      }
+      this.changed();
+      return;
+    }
+    if (d.kind === 'elements') {
+      const poly = this.poly;
+      if (!poly) return;
+      if (d.box) poly.select(poly.inBox(d.box), d.shift);
+      else if (d.alt) poly.select(poly.loopAt(sp), d.shift);
+      else {
+        const hit = poly.pick(sp);
+        if (hit >= 0) poly.select([hit], d.shift);
+        else if (!d.shift) poly.select([]);
       }
       this.changed();
       return;
@@ -736,6 +1031,7 @@ export class ModelEditor {
       this.cancelProfile();
       return true;
     }
+    if (!this.drag && this.poly) return this.editPolygons(false);
     if (!this.drag) return false;
     this.drag = null;
     this.preview = null;
@@ -803,7 +1099,8 @@ export class ModelEditor {
           offset = offset.map((v, i) => (Math.abs(look[i]) < 0.9 ? Math.round((d.pivot[i] + v) / this.grid) * this.grid - d.pivot[i] : v)) as Vec3;
         }
       }
-      return transformed([1, 0, 0, offset[0], 0, 1, 0, offset[1], 0, 0, 1, offset[2]]);
+      const T: Frame = [1, 0, 0, offset[0], 0, 1, 0, offset[1], 0, 0, 1, offset[2]];
+      return d.poly ? this.pointsMoved(d, T) : transformed(T);
     }
     if (d.mode === 'turn') {
       const axis = d.handle.kind === 'axis' ? d.axes[d.handle.axis] : viewDirection(cam);
@@ -817,7 +1114,8 @@ export class ModelEditor {
       const p = d.pivot;
       // Round the pivot: T(p) · R · T(−p).
       const tx = (i: number) => p[i] - (R[i][0] * p[0] + R[i][1] * p[1] + R[i][2] * p[2]);
-      return transformed([R[0][0], R[0][1], R[0][2], tx(0), R[1][0], R[1][1], R[1][2], tx(1), R[2][0], R[2][1], R[2][2], tx(2)]);
+      const T: Frame = [R[0][0], R[0][1], R[0][2], tx(0), R[1][0], R[1][1], R[1][2], tx(1), R[2][0], R[2][1], R[2][2], tx(2)];
+      return d.poly ? this.pointsMoved(d, T) : transformed(T);
     }
     // Stretching: each moving part's own scale, along one of its axes or all three.
     const c = d.gizmo.centre;
@@ -830,6 +1128,15 @@ export class ModelEditor {
     } else {
       const r0 = Math.hypot(d.start.x - c.x, d.start.y - c.y);
       factor = r0 > 2 ? Math.hypot(sp.x - c.x, sp.y - c.y) / r0 : 1;
+    }
+    if (d.poly) {
+      // Points: scaled about the gizmo along one axis (or all three).
+      let k = factor;
+      if (snap) k = Math.round(k / SCALE_STEP) * SCALE_STEP || SCALE_STEP;
+      const S = d.handle.kind === 'axis' ? scaleAlong(d.axes[d.handle.axis], k) : scaleAlong(null, k);
+      const p = d.pivot;
+      const tx = (i: number) => p[i] - (S[i][0] * p[0] + S[i][1] * p[1] + S[i][2] * p[2]);
+      return this.pointsMoved(d, [S[0][0], S[0][1], S[0][2], tx(0), S[1][0], S[1][1], S[1][2], tx(1), S[2][0], S[2][1], S[2][2], tx(2)]);
     }
     let next = m;
     for (const pid of d.moving) {
@@ -847,11 +1154,21 @@ export class ModelEditor {
     return next;
   }
 
+  /** The model with a polygon drag's points moved by T (in the model's space), as a preview. */
+  private pointsMoved(d: GizmoDrag, T: Readonly<Frame>): Model {
+    const poly = d.poly!;
+    const inv = frameInvert(poly.frame);
+    if (!inv) return d.model;
+    const local = frameChain(inv, frameChain(T, poly.frame));
+    return setPartMesh(d.model, poly.partId, movePoints(poly.mesh, poly.points, local, this.poly?.mirror === true));
+  }
+
   /**
    * A move of t along model axis `axis`, snapped: the moving parts' sides (or middles) to another
    * part's when one is within a few view pixels, otherwise their origin to the grid.
    */
   private snapAlong(d: GizmoDrag, axis: 0 | 1 | 2, t: number): number {
+    if (d.poly) return Math.round((d.pivot[axis] + t) / this.grid) * this.grid - d.pivot[axis];
     const boxes = partBoxes(d.model);
     const moving = new Set(d.moving);
     let lo = Infinity;
@@ -892,7 +1209,9 @@ export class ModelEditor {
     const chosen = new Set(this.selected);
     return screenModelAt(m, shade, viewFrame(this.camera, this.w, this.h), viewSpace(this.w, this.h), light, {
       ortho: this.camera.ortho,
-      inkFor: accent ? (part) => (chosen.has(part.id) ? { color: accent, width: 2.5 } : null) : undefined,
+      // While editing polygons the part's own edges show over it instead of its outline.
+      inkFor: accent ? (part) => (chosen.has(part.id) && !this.poly ? { color: accent, width: 2.5 } : null) : undefined,
+      faceColor: accent && this.poly ? (part, face) => this.poly!.faceTint(part, face, accent) : undefined,
     });
   }
 
@@ -900,13 +1219,17 @@ export class ModelEditor {
   draw(ctx: CanvasRenderingContext2D, paint: PaintModel, colors: ModelEditorColors, accent: RGBA): void {
     this.drawGrid(ctx, colors);
     const m = this.shown;
-    if (m) paint(ctx, this.screen(m, this.host.doc.light, accent), { x: 0, y: 0, w: this.w, h: this.h });
+    if (m) paint(ctx, this.screen(m, this.host.doc.light, accent), { x: 0, y: 0, w: this.w, h: this.h }, this.poly?.xray ? 0.45 : 1);
   }
 
   /** Over the view: the gizmo, and which way the axes go in the corner. */
   drawOverlay(ov: Overlay): void {
     const c = ov.ctx;
     if (this.draft) this.drawDraft(c, ov.theme.accent);
+    else if (this.poly) {
+      this.poly.drawOverlay(c, ov.theme.accent, this.drag?.kind === 'elements' ? (this.drag.box ?? null) : null);
+      this.drawGizmo(c);
+    }
     else this.drawGizmo(c);
     const R = viewRotation(this.camera);
     const o = { x: 44, y: this.h - 44 };
@@ -1120,4 +1443,83 @@ function samePlace(a: PartPlace, b: PartPlace): boolean {
 function profileSettings(p: PartProfile | null): ModelEditorPart['profile'] {
   if (!p) return null;
   return p.kind === 'extrude' ? { kind: 'extrude', depth: p.depth, bevel: p.bevel, bevelSteps: p.bevelSteps } : { kind: 'spin', sides: p.sides, angle: p.angle, axis: p.axis };
+}
+
+/** A frame's three axes, each made a unit long. */
+function frameAxes(F: Readonly<Frame>): Vec3[] {
+  return [0, 1, 2].map((i) => {
+    const c: Vec3 = [F[i], F[4 + i], F[8 + i]];
+    const l = Math.hypot(c[0], c[1], c[2]) || 1;
+    return c.map((v) => v / l) as Vec3;
+  });
+}
+
+/** Scaling by k along unit axis a (all three axes with null), as rows. */
+function scaleAlong(a: Readonly<Vec3> | null, k: number): [Vec3, Vec3, Vec3] {
+  if (!a) return [[k, 0, 0], [0, k, 0], [0, 0, k]];
+  const m = k - 1;
+  return [0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? 1 : 0) + m * a[i] * a[j])) as [Vec3, Vec3, Vec3];
+}
+
+/** The operations whose amounts can be changed afterwards. */
+const ADJUSTABLE = new Set<PolyOp>(['extrude', 'inset', 'bevel', 'loopCut', 'merge']);
+
+const OP_LABEL: Record<PolyOp, I18nKey> = {
+  extrude: 'history.modelOp.extrude',
+  inset: 'history.modelOp.inset',
+  bevel: 'history.modelOp.bevel',
+  loopCut: 'history.modelOp.loopCut',
+  knife: 'history.modelOp.knife',
+  merge: 'history.modelOp.merge',
+  split: 'history.modelOp.split',
+  fill: 'history.modelOp.fill',
+  delete: 'history.modelOp.delete',
+  flip: 'history.modelOp.flip',
+  triangulate: 'history.modelOp.triangulate',
+};
+
+/** What to say when an operation has nothing to work on. */
+const OP_NOTICE: Record<PolyOp, I18nKey> = {
+  extrude: 'notice.modelOp.faces',
+  inset: 'notice.modelOp.faces',
+  bevel: 'notice.modelOp.edges',
+  loopCut: 'notice.modelOp.loopCut',
+  knife: 'notice.modelOp.knife',
+  merge: 'notice.modelOp.merge',
+  split: 'notice.modelOp.faces',
+  fill: 'notice.modelOp.fill',
+  delete: 'notice.modelOp.delete',
+  flip: 'notice.modelOp.faces',
+  triangulate: 'notice.modelOp.faces',
+};
+
+/** An operation on a mesh's selection with these amounts, or null when there's nothing it can do. */
+function runOp(kind: PolyOp, m: Mesh, mode: ElementMode, ids: readonly number[], p: PolyOpParams): OpResult | null {
+  switch (kind) {
+    case 'extrude':
+      return extrudeFaces(m, mode, ids, p.distance);
+    case 'inset':
+      return insetFaces(m, mode, ids, p.amount);
+    case 'bevel':
+      return bevelEdges(m, mode, ids, p.amount);
+    case 'loopCut': {
+      // Across the first selected edge (or one the selection makes).
+      const e = mode === 'edges' ? ids[0] : undefined;
+      return e === undefined ? null : loopCut(m, e, p.cuts, p.position);
+    }
+    case 'knife':
+      return knife(m, mode, ids);
+    case 'merge':
+      return mergePoints(m, mode, ids, p.merge, p.distance);
+    case 'split':
+      return splitFaces(m, mode, ids);
+    case 'fill':
+      return fillHoles(m, mode, ids);
+    case 'delete':
+      return deleteElements(m, mode, ids);
+    case 'flip':
+      return flipFaces(m, mode, ids);
+    case 'triangulate':
+      return triangulateFaces(m, mode, ids);
+  }
 }
