@@ -7,6 +7,7 @@ import { loadProject, saveProject, versionFor, type PngCodec } from '@engine/io/
 import { buildShape, modelFromShape } from '@engine/model/library';
 import { MAX_MODEL_TRIANGLES, type Model } from '@engine/model/model';
 import { addProfilePart, keyPart, placePartAt, setPartPivot, setPartSpin } from '@engine/model/editor/partOps';
+import { paintable } from '@engine/model/unwrap';
 
 /** Version 6: 3D models, saved and opened again. */
 
@@ -100,6 +101,21 @@ describe('projects, version 6', () => {
     expect(back.pieces[0].model!.parts.at(-1)!.profile).toMatchObject({ kind: 'spin', sides: 9, axis: 'vertical' });
     expect(back.pieces[0].model!.parts.at(-2)!.mirror).toBe(true);
     expect(back.pieces[0].model!.parts.at(-1)).toMatchObject({ pivot: [0, 10, 0], keys: [{ frame: 0 }, { frame: 12 }], spin: { keys: [{ spin: 1.5 }] } });
+  });
+
+  it('keeps parts’ paint (each texture once) with their UVs', async () => {
+    const painted = paintable({ mesh: buildShape('box', { width: 60, height: 40, depth: 30 }) });
+    painted.texture.fillRect({ x: 10, y: 20, w: 30, h: 5 }, RED);
+    const m = model();
+    const part = { ...m.parts[1], mesh: painted.mesh, texture: painted.texture };
+    const back = await reopen(picture({ ...m, parts: [m.parts[0], part, { ...part, id: 'twin', name: 'Twin' }] }));
+    const parts = back.doc.pieces[0].model!.parts;
+    expect(parts[1].texture!.width).toBe(512);
+    expect(parts[1].texture!.getPixel(15, 22)).toEqual(RED);
+    expect(parts[1].texture!.getPixel(15, 30).a).toBe(0);
+    expect(parts[1].mesh.faces.map((f) => f.uv)).toEqual(painted.mesh.faces.map((f) => f.uv));
+    expect(parts[2].texture).toBe(parts[1].texture);
+    expect(parts[0].texture).toBeUndefined();
   });
 
   it('is only written when there are models', () => {

@@ -4,6 +4,7 @@ import type { Follow } from './anim/piece';
 import { flattenSubPath } from './anim/pathMeasure';
 import { PROFILE_LIMITS } from './model/profile';
 import { ModelEditor, type ModelEditorInfo } from './model/editor/ModelEditor';
+import type { ModelBrush } from './model/editor/ModelPaint';
 import type { Model } from './model/model';
 import { BLACK, WHITE, colorEquals, parseHex, toCss, type RGBA } from './core/color';
 import { Emitter } from './core/emitter';
@@ -728,6 +729,17 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
   /** Open the model editor on a model piece with one of its parts selected. */
   editPart(pieceId: string, partId: string): void {
     if (this.openModelEditor(pieceId)) this._modelEditor?.select([partId]);
+  }
+
+  /** The Brush's or the Eraser's brush as their options have it (for painting models). */
+  modelBrush(tool: 'brush' | 'eraser'): ModelBrush | null {
+    const b = toolRegistry.get(tool)?.strokeBrush?.(this);
+    return b ? { settings: b.settings, size: b.size, opacity: b.opacity, pressure: this.options(tool).pressure !== false } : null;
+  }
+
+  /** A model's texture being painted changed inside r: upload it again. */
+  paintChanged(texture: Surface, r: Rect): void {
+    this.renderer.pieceChanged(texture, r);
   }
 
   /** Back to the picture (Done, Esc). */

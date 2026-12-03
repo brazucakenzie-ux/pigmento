@@ -87,7 +87,7 @@ function setup(model: Model) {
   const p = anim.addModel(model, doc.layers[0].id, { x: 400, y: 300 })!;
   let changes = 0;
   const told: string[] = [];
-  const editor = new ModelEditor({ anim, doc, history, editorChanged: () => void changes++, notify: (_k, key) => void told.push(key) }, p.id, W, H);
+  const editor = new ModelEditor({ anim, doc, history, editorChanged: () => void changes++, notify: (_k, key) => void told.push(key), primary: CLAY, secondary: CLAY, modelBrush: () => null, paintChanged: () => undefined }, p.id, W, H);
   return { doc, anim, history, editor, piece: p, changes: () => changes, told };
 }
 

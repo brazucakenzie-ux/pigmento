@@ -5,6 +5,7 @@ import type { Piece } from '../anim/piece';
 import { NEAR, rotation, shadeFor, type Light, type Space, type Vec3 } from '../anim/space';
 import { triangulateFace, type Mesh } from './mesh';
 import { modelBounds, modelSheet, partInstances, type Model, type Part } from './model';
+import { TILE_SIZE, type Surface } from '../raster/Surface';
 
 /**
  * A model piece as the camera sees it at one moment: its faces cut into triangles, each corner
@@ -22,6 +23,12 @@ export interface ScreenModel {
   /** Which part (its place in the model's list) each triangle is of, and which of that part's faces. */
   readonly triParts: Uint16Array;
   readonly triFaces: Uint32Array;
+  /** Painted triangles: which of `textures` each shows (−1: none), its corners' UVs (6 a triangle) and its light (its colour is already lit). */
+  readonly triTex: Int16Array;
+  readonly uvs: Float32Array;
+  readonly tones: Float32Array;
+  /** The painted parts' textures. */
+  readonly textures: readonly Surface[];
   /** The ink outline as triangles in the same form, pulled a hair towards the camera so it sits on its faces; null when off. */
   readonly ink: Float32Array | null;
   /** Each ink triangle's colour (straight RGBA, 4 a triangle). */
@@ -38,7 +45,7 @@ const CREASE = (30 * Math.PI) / 180;
 /** How far ink is pulled towards the camera, as a share of its distance. */
 const INK_PULL = 0.002;
 /** Seen straight on (no perspective): how far everything is put in front of the camera, and how far ink is pulled towards it. */
-const ORTHO_DEPTH = 1e5;
+export const ORTHO_DEPTH = 1e5;
 const ORTHO_PULL = 2;
 
 /** How a model is seen beyond the camera and the light (the model editor's views). */
@@ -54,7 +61,7 @@ export interface ModelViewOptions {
 const triangles = new WeakMap<Mesh, [number, number, number][][]>();
 
 /** Each face of a mesh as triangles (corner positions in the face), worked out once per mesh. */
-function trianglesOf(m: Mesh): [number, number, number][][] {
+export function trianglesOf(m: Mesh): [number, number, number][][] {
   let t = triangles.get(m);
   if (!t) {
     t = m.faces.map((f) => triangulateFace(m.points, f));
@@ -121,6 +128,10 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
   const colors: number[] = [];
   const triParts: number[] = [];
   const triFaces: number[] = [];
+  const triTex: number[] = [];
+  const uvs: number[] = [];
+  const tones: number[] = [];
+  const textures: Surface[] = [];
   const ink: number[] = [];
   const inkColors: number[] = [];
   let x0 = Infinity;
@@ -153,6 +164,12 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
       return z > near ? { x: cx + (f * (W[0] - cx - px)) / z, y: cy + (f * (W[1] - cy - py)) / z, z } : null;
     });
     const faceTris = trianglesOf(part.mesh);
+    // Its paint (a mirrored copy shows the same).
+    let tex = -1;
+    if (part.texture) {
+      tex = textures.indexOf(part.texture);
+      if (tex < 0) tex = textures.push(part.texture) - 1;
+    }
     // Edges for ink: the faces on each side, their normals and whether they face the camera.
     const edges = new Map<string, { a: number; b: number; n: Vec3[]; facing: boolean[] }>();
     part.mesh.faces.forEach((face, fi) => {
@@ -174,6 +191,11 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
         colors.push(col.r * tone, col.g * tone, col.b * tone, col.a);
         triParts.push(partIndex);
         triFaces.push(fi);
+        tones.push(tone);
+        const uv = tex >= 0 ? face.uv : null;
+        if (uv) uvs.push(uv[a][0], uv[a][1], uv[b][0], uv[b][1], uv[cc][0], uv[cc][1]);
+        else uvs.push(0, 0, 0, 0, 0, 0);
+        triTex.push(uv ? tex : -1);
         take(sa.x, sa.y, sa.z);
         take(sb.x, sb.y, sb.z);
         take(sc.x, sc.y, sc.z);
@@ -227,6 +249,10 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
     colors: new Uint8ClampedArray(colors),
     triParts: new Uint16Array(triParts),
     triFaces: new Uint32Array(triFaces),
+    triTex: new Int16Array(triTex),
+    uvs: new Float32Array(uvs),
+    tones: new Float32Array(tones),
+    textures,
     ink: ink.length ? new Float32Array(ink) : null,
     inkColors: new Uint8ClampedArray(inkColors),
     bounds,
@@ -272,8 +298,48 @@ export function modelCorners(p: Pick<Piece, 'model'>, frame: Readonly<Frame>, sp
 /** Which way round a triangle's corners go on the canvas (+ or -), 0 when it has no area. */
 const orient = (t: Float32Array, i: number) => (t[i + 3] - t[i]) * (t[i + 7] - t[i + 1]) - (t[i + 4] - t[i + 1]) * (t[i + 6] - t[i]);
 
-/** Rasterize triangles into out (RGBA) over r, nearest wins by 1/z (perspective-correct depth). */
-function fill(tris: Float32Array, colorAt: (k: number) => ArrayLike<number>, r: Rect, out: Uint8ClampedArray, depth: Float32Array): void {
+/** Paint on a texture at a UV, smoothly between texels: premultiplied RGB (0–255) and alpha (0–1) into out. */
+export function sampleTexture(t: Surface, u: number, v: number, out: Float64Array): void {
+  sampleSurface(t, u * t.width, v * t.height, out);
+}
+
+/** A surface's pixels at a point (pixel centres at +0.5), smoothly between them: premultiplied RGB (0–255) and alpha (0–1) into out. */
+export function sampleSurface(t: Surface, px: number, py: number, out: Float64Array): void {
+  const size = t.width;
+  const fx = Math.max(0, Math.min(size - 1, px - 0.5));
+  const fy = Math.max(0, Math.min(t.height - 1, py - 0.5));
+  const ix = Math.floor(fx);
+  const iy = Math.floor(fy);
+  const tx = fx - ix;
+  const ty = fy - iy;
+  out[0] = out[1] = out[2] = out[3] = 0;
+  for (let k = 0; k < 4; k++) {
+    const x = Math.min(size - 1, ix + (k & 1));
+    const y = Math.min(t.height - 1, iy + (k >> 1));
+    const w = (k & 1 ? tx : 1 - tx) * (k >> 1 ? ty : 1 - ty);
+    if (w <= 0) continue;
+    const tile = t.tiles[((y / TILE_SIZE) | 0) * t.cols + ((x / TILE_SIZE) | 0)];
+    if (!tile) continue;
+    const i = ((y % TILE_SIZE) * TILE_SIZE + (x % TILE_SIZE)) * 4;
+    const a = (tile[i + 3] / 255) * w;
+    out[0] += tile[i] * a;
+    out[1] += tile[i + 1] * a;
+    out[2] += tile[i + 2] * a;
+    out[3] += a;
+  }
+}
+
+/** How painted triangles are drawn: their textures, UVs and light. */
+interface Paint {
+  triTex: Int16Array;
+  uvs: Float32Array;
+  tones: Float32Array;
+  textures: readonly Surface[];
+}
+
+/** Rasterize triangles into out (RGBA) over r, nearest wins by 1/z (perspective-correct depth); painted ones with their paint over their colour. */
+function fill(tris: Float32Array, colorAt: (k: number) => ArrayLike<number>, r: Rect, out: Uint8ClampedArray, depth: Float32Array, paint: Paint | null = null): void {
+  const px4 = new Float64Array(4);
   for (let i = 0, k = 0; i < tris.length; i += 9, k++) {
     const area = orient(tris, i);
     if (Math.abs(area) < 1e-12) continue;
@@ -286,6 +352,10 @@ function fill(tris: Float32Array, colorAt: (k: number) => ArrayLike<number>, r: 
     if (xa > xb || ya > yb) continue;
     const c = colorAt(k);
     const [ia, ib, ic] = [1 / az, 1 / bz, 1 / cz];
+    const tex = paint && paint.triTex[k] >= 0 ? paint.textures[paint.triTex[k]] : null;
+    const uv = tex ? paint!.uvs.subarray(k * 6, k * 6 + 6) : null;
+    const tone = tex ? paint!.tones[k] : 1;
+    const shaded = new Uint8ClampedArray(4);
     for (let y = ya; y <= yb; y++) {
       const py = y + 0.5;
       for (let x = xa; x <= xb; x++) {
@@ -300,7 +370,21 @@ function fill(tris: Float32Array, colorAt: (k: number) => ArrayLike<number>, r: 
         const at = (y - r.y) * r.w + (x - r.x);
         if (inv <= depth[at]) continue;
         depth[at] = inv;
-        out.set(c, at * 4);
+        if (!tex || !uv) {
+          out.set(c, at * 4);
+          continue;
+        }
+        // Its UV, perspective-correct: each corner's weighed by 1/z.
+        const wa = (w0 * ia) / (inv * sum);
+        const wb = (w1 * ib) / (inv * sum);
+        const wc = 1 - wa - wb;
+        sampleTexture(tex, wa * uv[0] + wb * uv[2] + wc * uv[4], wa * uv[1] + wb * uv[3] + wc * uv[5], px4);
+        const p = px4[3];
+        shaded[0] = c[0] * (1 - p) + px4[0] * tone;
+        shaded[1] = c[1] * (1 - p) + px4[1] * tone;
+        shaded[2] = c[2] * (1 - p) + px4[2] * tone;
+        shaded[3] = c[3];
+        out.set(shaded, at * 4);
       }
     }
   }
@@ -317,7 +401,7 @@ export function rasterizeModel(sm: ScreenModel, area: Rect): { x: number; y: num
   const r = { x, y, w, h };
   const out = new Uint8ClampedArray(w * h * 4);
   const depth = new Float32Array(w * h);
-  fill(sm.tris, (k) => sm.colors.subarray(k * 4, k * 4 + 4), r, out, depth);
+  fill(sm.tris, (k) => sm.colors.subarray(k * 4, k * 4 + 4), r, out, depth, sm.textures.length ? sm : null);
   if (sm.ink) fill(sm.ink, (k) => sm.inkColors.subarray(k * 4, k * 4 + 4), r, out, depth);
   return { x, y, w, h, data: out };
 }

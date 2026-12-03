@@ -9,6 +9,8 @@ import { EASINGS, type Easing } from '../anim/interpolate';
 import { cleanSpin, MAX_SPIN_KEYS } from '../anim/spin';
 import { MAX_FRAMES } from '../anim/timeline';
 import { MAX_KEYFRAMES } from '../anim/piece';
+import type { Surface } from '../raster/Surface';
+import { TEXTURE_SIZES } from '../model/unwrap';
 
 /**
  * A 3D model in a `.pigm` file (version 6; see docs/project-format.md): its parts, each a mesh
@@ -71,6 +73,8 @@ const PartJson = z.object({
     .array(z.array(z.tuple([num, num])).max(MAX_FACE_SIDES).nullable())
     .max(MAX_MODEL_TRIANGLES)
     .optional(),
+  /** Its paint: a square PNG in the file (left out: never painted). */
+  texture: z.object({ file: z.string().min(1).max(200), size: z.number().int().refine((s) => (TEXTURE_SIZES as readonly number[]).includes(s)) }).optional(),
 });
 
 export const ModelJson = z.object({
@@ -80,8 +84,8 @@ export const ModelJson = z.object({
 
 export type ModelJsonT = z.infer<typeof ModelJson>;
 
-/** A model as written in a file. */
-export function modelToJson(m: Model): z.input<typeof ModelJson> {
+/** A model as written in a file; `textureFile` names the file a part's paint is written to. */
+export function modelToJson(m: Model, textureFile: (t: Surface) => string = () => ''): z.input<typeof ModelJson> {
   return {
     parts: m.parts.map((p) => {
       const colored = p.mesh.faces.some((f) => f.color);
@@ -102,6 +106,7 @@ export function modelToJson(m: Model): z.input<typeof ModelJson> {
         faces: p.mesh.faces.map((f) => [...f.v]),
         ...(colored ? { faceColors: p.mesh.faces.map((f) => (f.color ? toHex8(f.color) : null)) } : {}),
         ...(mapped ? { faceUvs: p.mesh.faces.map((f) => (f.uv ? f.uv.map(([u, v]) => [u, v] as [number, number]) : null)) } : {}),
+        ...(p.texture ? { texture: { file: textureFile(p.texture), size: p.texture.width } } : {}),
       };
     }),
     look: { outline: m.look.outline, outlineColor: toHex8(m.look.outlineColor), outlineWidth: m.look.outlineWidth },
@@ -120,8 +125,8 @@ function profileFromJson(j: z.infer<typeof ProfileJson>): PartProfile {
   return cleanProfile(j.kind === 'extrude' ? { ...j, outline } : { ...j, outline });
 }
 
-/** A model read from a file, or what's wrong with it. Duplicate part ids get fresh ones. */
-export function modelFromJson(j: ModelJsonT): { model: Model } | { problem: string } {
+/** A model read from a file (its parts' paint read already, by file name), or what's wrong with it. Duplicate part ids get fresh ones. */
+export function modelFromJson(j: ModelJsonT, textures: ReadonlyMap<string, Surface> = new Map()): { model: Model } | { problem: string } {
   const color = (hex: string): RGBA | null => parseHex(hex);
   const ids = new Set<string>();
   const parts: Part[] = [];
@@ -144,6 +149,8 @@ export function modelFromJson(j: ModelJsonT): { model: Model } | { problem: stri
     const c = color(p.color);
     if (!c) return { problem: 'bad colour' };
     const def = p.shape ? modelShape(p.shape.id) : undefined;
+    const texture = p.texture ? textures.get(p.texture.file) : undefined;
+    if (p.texture && (!texture || texture.width !== p.texture.size || texture.height !== p.texture.size)) return { problem: `part ${p.name}: its paint (${p.texture.file}) is missing or the wrong size` };
     const id = ids.has(p.id) ? newPartId() : p.id;
     ids.add(id);
     parts.push({
@@ -160,6 +167,7 @@ export function modelFromJson(j: ModelJsonT): { model: Model } | { problem: stri
       // One key a frame (the last given wins), in order.
       ...(p.keys.length ? { keys: [...new Map(p.keys.map((k) => [k.frame, { frame: k.frame, place: { position: [...k.place.position] as Vec3, rotation: [...k.place.rotation] as Vec3, scale: [...k.place.scale] as Vec3 }, easing: k.easing }])).values()].sort((a, b) => a.frame - b.frame) } : {}),
       ...(p.spin ? { spin: cleanSpin({ keys: p.spin.keys.map((k) => ({ ...k })) }) } : {}),
+      ...(texture ? { texture } : {}),
     });
   }
   const outlineColor = color(j.look.outlineColor);
