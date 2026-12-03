@@ -525,7 +525,23 @@ export class ModelEditor {
     const m = this.model;
     // Nothing changed: the same parts (as the part operations leave them) and the same look.
     if (!m || next === m || (next.look === m.look && next.parts.length === m.parts.length && next.parts.every((p, i) => p === m.parts[i]))) return false;
-    return this.host.anim.setModel(this.pieceId, next, label);
+    // A live change (a colour being picked): the session's last step gives way to this one.
+    const live = this.live;
+    if (live?.step && live.step.label === label && this.host.history.index === live.step.at) this.host.history.undo();
+    const done = this.host.anim.setModel(this.pieceId, next, label);
+    if (done && live) live.step = { at: this.host.history.index, label };
+    return done;
+  }
+
+  /** While a colour is being picked: its changes make one undo step, each replacing the last. */
+  private live: { step: { at: number; label: I18nKey } | null } | null = null;
+
+  startLiveChange(): void {
+    this.live = { step: null };
+  }
+
+  endLiveChange(): void {
+    this.live = null;
   }
 
   /** A library part in the middle of the view, on the grid, selected. */

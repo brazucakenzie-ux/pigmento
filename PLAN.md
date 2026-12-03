@@ -732,7 +732,15 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - fill a hole and delete
   - flip faces and triangulate
 - [x] 9.16 Faces' colours: a colour per face, and selecting by colour (+ e2e)
-- [ ] 9.17 E2e: a spaceship hull modelled from a box by extruding and bevelling faces, mirrored, coloured, animated and exported; `npm run check` green; report
+- [x] 9.17 E2e: a spaceship hull modelled from a box by extruding and bevelling faces, mirrored, coloured, animated and exported; `npm run check` green; report
+- Stop 9C notes: lint, type-check, 799 unit tests and 198 e2e tests pass (21 opt-in skipped). The story test models the hull from a red box through the interface: its nose's edges bevelled from the front, its back face picked from the side in X-ray, inset and pulled out into an engine, its sides inset and pulled out into wings with Mirror edits on (both at once), its top coloured near-black by typing a hex colour; the hull stays closed throughout. It flies across the picture turning, is saved and opened again with the same frames, and its GIF has it where the picture does on all 24 frames.
+  - Polygon editing is a mode of the editor on one part; a part edited this way becomes a plain mesh (its library sizes or profile go; undo brings them back). The selection names points, edges (each once, in an edge list worked out per mesh) or faces, and is dropped when the part's mesh changes some other way (undo).
+  - Only what can be seen is picked or boxed: a coarse depth map of the model on the view decides which points, edges and faces' middles show, unless X-ray is on. Alt+click takes the loop through the nearest edge (in faces mode, the nearest side of the face under the pointer).
+  - Mirror edits match twins across the part's own middle (its x = 0), not the model's: twins are found by position. A selection then holds both halves, so moves follow mirrored (points on the middle stay on it) and every operation is symmetric.
+  - Operations are pure functions on meshes and keep a closed mesh closed and consistently wound (unit-tested on boxes, spheres and grids). Bevel is one segment (a flat cut); the corners where cuts meet are filled. Knife cuts between two selected points of a face, or the middles of two of its edges (not a free-drawn cut). Extrude and inset work on faces; inset is per face.
+  - Apply, then adjust: an operation's amount re-runs it in place of its own undo step, as long as nothing else has happened since (the editor remembers where the history stood).
+  - Colours picked in the editor (part, face and ink colours) now come with Hex and RGB fields, and picking makes one undo step however long it goes on; before, the picker alone made a step for every move, and colour 1 couldn't be changed while editing.
+  - The groups for whole parts (Parts, Make, Look) step aside while editing polygons, so the ribbon fits.
 
 **Stop 9D — Painting models**
 - [ ] 9.18 Unwrapping: each part's faces laid out on its texture automatically (split by angle, then packed). Unwrapped again after editing, keeping the paint on faces that stayed (+ unit tests)

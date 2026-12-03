@@ -3570,3 +3570,8 @@ dialog.tour::backdrop {
   gap: 8px;
   padding: 4px;
 }
+.model-color-pop {
+  display: grid;
+  gap: 8px;
+  width: 240px;
+}

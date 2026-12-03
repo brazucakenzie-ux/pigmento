@@ -6,7 +6,7 @@ import type { Vec3 } from '@engine/anim/space';
 import { t, type I18nKey } from '../../i18n';
 import { Icon } from '../icons/Icon';
 import { NumberField } from '../components/Controls';
-import { ColorSwatchField } from '../components/ColorPicker';
+import { ColorFields, ColorPicker } from '../components/ColorPicker';
 import { Popover } from '../components/Popover';
 import { toHex6, type RGBA } from '@engine/core/color';
 import { MenuItem } from '../components/Menu';
@@ -351,11 +351,38 @@ function SwatchField({ label, value, onChange }: { label: string; value: RGBA; o
   return (
     <span className="opt">
       <span>{label}</span>
-      <button ref={ref} type="button" className="filter-swatch" aria-label={`${label}: ${toHex6(value)}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        ref={ref}
+        type="button"
+        className="filter-swatch"
+        aria-label={`${label}: ${toHex6(value)}`}
+        aria-expanded={open}
+        onClick={() => {
+          // Picking makes one undo step however long it goes on.
+          if (!open) engine.modelEditor?.startLiveChange();
+          else engine.modelEditor?.endLiveChange();
+          setOpen((o) => !o);
+        }}
+      >
         <span style={{ background: toHex6(value) }} />
       </button>
-      <Popover anchor={ref} open={open} onClose={() => setOpen(false)} label={label} className="opt-popover">
-        <ColorSwatchField value={value} onChange={(c) => onChange({ ...c, a: 255 })} label={label} primary={primary} />
+      <Popover
+        anchor={ref}
+        open={open}
+        onClose={() => {
+          engine.modelEditor?.endLiveChange();
+          setOpen(false);
+        }}
+        label={label}
+        className="opt-popover"
+      >
+        <div className="model-color-pop">
+          <ColorPicker value={value} onChange={(c) => onChange({ ...c, a: 255 })} />
+          <ColorFields value={value} onChange={(c) => onChange({ ...c, a: 255 })} />
+          <button type="button" className="btn small" onClick={() => onChange({ ...primary, a: 255 })}>
+            {t('filterDialog.usePrimary')}
+          </button>
+        </div>
       </Popover>
     </span>
   );

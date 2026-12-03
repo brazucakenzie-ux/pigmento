@@ -610,3 +610,21 @@ describe('faces’ colours in the model editor', () => {
     expect(editor.poly!.ids).toHaveLength(2);
   });
 });
+
+describe('picking a colour', () => {
+  it('makes one undo step however many colours it goes through', () => {
+    const { editor, history, anim, piece } = setup(twoBoxes());
+    editor.select(['right']);
+    const steps = history.length;
+    editor.startLiveChange();
+    for (const r of [10, 40, 90]) editor.setColor({ r, g: 0, b: 0, a: 255 });
+    editor.endLiveChange();
+    expect(history.length).toBe(steps + 1);
+    expect(anim.piece(piece.id)!.model!.parts[1].color.r).toBe(90);
+    editor.setColor({ r: 5, g: 5, b: 5, a: 255 });
+    expect(history.length).toBe(steps + 2);
+    history.undo();
+    history.undo();
+    expect(anim.piece(piece.id)!.model!.parts[1].color).toEqual(CLAY);
+  });
+});
