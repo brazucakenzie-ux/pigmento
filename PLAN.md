@@ -731,7 +731,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - merge and split
   - fill a hole and delete
   - flip faces and triangulate
-- [ ] 9.16 Faces' colours: a colour per face, and selecting by colour (+ e2e)
+- [x] 9.16 Faces' colours: a colour per face, and selecting by colour (+ e2e)
 - [ ] 9.17 E2e: a spaceship hull modelled from a box by extruding and bevelling faces, mirrored, coloured, animated and exported; `npm run check` green; report
 
 **Stop 9D — Painting models**

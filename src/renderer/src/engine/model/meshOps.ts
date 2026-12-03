@@ -1,4 +1,5 @@
 import type { Vec3 } from '../anim/space';
+import type { RGBA } from '../core/color';
 import { faceCentre, faceNormal, flipFace, triangulateFace, type Face, type Mesh } from './mesh';
 import { edgeBetween, meshEdges, selectionPoints, type ElementMode } from './meshEdit';
 
@@ -591,4 +592,22 @@ export function triangulateFaces(m: Mesh, mode: ElementMode, ids: readonly numbe
     }
   });
   return { mesh: { points: m.points, faces }, mode: 'faces', ids: picked };
+}
+
+// ---- faces' colours ------------------------------------------------------------------------------
+
+/** The selected faces given a colour of their own (null: their part's again). */
+export function colorFaces(m: Mesh, ids: readonly number[], color: RGBA | null): Mesh {
+  const chosen = new Set(ids);
+  const same = (a: RGBA | null, b: RGBA | null) => (a === null || b === null ? a === b : a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a);
+  if (![...chosen].some((i) => m.faces[i] && !same(m.faces[i].color, color))) return m;
+  return { points: m.points, faces: m.faces.map((f, i) => (chosen.has(i) ? { ...f, color: color && { ...color } } : f)) };
+}
+
+/** Every face showing the same colour as any of the given ones (a face without its own shows its part's). */
+export function facesAlike(m: Mesh, ids: readonly number[], partColor: RGBA): number[] {
+  const hex = (c: RGBA) => `${c.r},${c.g},${c.b},${c.a}`;
+  const shown = (i: number) => hex(m.faces[i].color ?? partColor);
+  const wanted = new Set(ids.filter((i) => m.faces[i]).map(shown));
+  return m.faces.flatMap((_, i) => (wanted.has(shown(i)) ? [i] : []));
 }

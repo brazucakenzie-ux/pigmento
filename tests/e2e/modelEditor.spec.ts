@@ -520,3 +520,35 @@ test('polygon operations: apply at once, adjust in place, each one step; a close
   await page.keyboard.press('Control+r');
   await expect(page.locator('.toast', { hasText: 'Select an edge to cut across' })).toBeVisible();
 });
+
+test('faces’ colours: a colour for the selected faces, back to the part’s, and Same colour selecting them', async () => {
+  const { page } = h;
+  await editBox(page);
+  const bar = page.locator('.optionsbar');
+  await page.keyboard.press('1');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Tab');
+  const front = await onPage(page, -30, -30, -50);
+  await page.mouse.click(front.x, front.y);
+  await expect(bar).toContainText('Faces selected: 1');
+
+  // Colour 1 (black) for it, one step.
+  await bar.getByRole('button', { name: /^Face colour: / }).click();
+  await page.getByRole('button', { name: 'Use colour 1' }).click();
+  await page.keyboard.press('Escape');
+  expect(await steps(page)).toContain('Face colour');
+  await expect(bar.getByRole('button', { name: /^Face colour: #000000/ })).toBeVisible();
+
+  // All faces, then Same colour (Shift+G) from the black one: just that one.
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Control+a');
+  await expect(bar).toContainText('Faces selected: 6');
+  await page.mouse.click(front.x, front.y);
+  await page.keyboard.press('Shift+g');
+  await expect(bar).toContainText('Faces selected: 1');
+
+  // Back to the part's colour.
+  await bar.getByRole('button', { name: 'Part’s colour' }).click();
+  await expect(bar.getByRole('button', { name: /^Face colour: #000000/ })).toHaveCount(0);
+  expect((await steps(page)).filter((s) => s === 'Face colour')).toHaveLength(2);
+});

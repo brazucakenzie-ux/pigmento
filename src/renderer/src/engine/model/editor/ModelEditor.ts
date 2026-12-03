@@ -14,7 +14,7 @@ import { addPart, addProfilePart, clonePlace, colorParts, setPartMesh, deletePar
 import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type ProfilePlane } from '../profile';
 import { PolygonEdit } from './PolygonEdit';
 import { movePoints, pointsMiddle, type ElementMode } from '../meshEdit';
-import { bevelEdges, deleteElements, extrudeFaces, fillHoles, flipFaces, insetFaces, knife, loopCut, mergePoints, splitFaces, triangulateFaces, type OpResult } from '../meshOps';
+import { bevelEdges, colorFaces, facesAlike, deleteElements, extrudeFaces, fillHoles, flipFaces, insetFaces, knife, loopCut, mergePoints, splitFaces, triangulateFaces, type OpResult } from '../meshOps';
 import type { Mesh } from '../mesh';
 
 /**
@@ -108,7 +108,7 @@ export interface ModelEditorInfo {
   grid: number;
   draft: ModelEditorDraft | null;
   /** Polygon editing: the part, what's picked (points, edges or faces), how many are selected, X-ray and Mirror edits. */
-  polygons: { partId: string; mode: ElementMode; count: number; xray: boolean; mirror: boolean; middle: Vec3 | null; op: { kind: PolyOp; params: PolyOpParams } | null } | null;
+  polygons: { partId: string; mode: ElementMode; count: number; xray: boolean; mirror: boolean; middle: Vec3 | null; faceColor: RGBA | null; op: { kind: PolyOp; params: PolyOpParams } | null } | null;
   extrude: ExtrudeSettings;
   spin: SpinSettings;
   /** Every selected part is mirrored. */
@@ -310,6 +310,14 @@ export class ModelEditor {
     return true;
   }
 
+  /** The first selected face's colour as it shows (faces mode), or null. */
+  private polyFaceColor(): RGBA | null {
+    const poly = this.poly;
+    const part = this.model?.parts.find((p) => p.id === poly?.partId);
+    const f = poly && part && poly.mode === 'faces' && poly.ids.length ? part.mesh.faces[poly.ids[0]] : undefined;
+    return f && part ? { ...(f.color ?? part.color) } : null;
+  }
+
   /** The selected points' middle in the part's own space, or null with none selected. */
   private polyMiddle(): Vec3 | null {
     const part = this.model?.parts.find((p) => p.id === this.poly?.partId);
@@ -367,6 +375,25 @@ export class ModelEditor {
     if (!this.commitMesh(op.base, op.partId, r.mesh, OP_LABEL[op.kind], r.ids, r.mode)) return false;
     this.lastOp = { ...op, params, at: this.host.history.index };
     this.changed();
+    return true;
+  }
+
+  /** The selected faces' colour (null: their part's again), one undo step; both halves with Mirror edits. */
+  colorFaces(color: RGBA | null): boolean {
+    const poly = this.poly;
+    const rest = this.model;
+    const part = rest?.parts.find((p) => p.id === poly?.partId);
+    if (!poly || !rest || !part || poly.mode !== 'faces' || !poly.ids.length) return false;
+    const mesh = colorFaces(part.mesh, poly.ids, color && { ...color, a: 255 });
+    return mesh !== part.mesh && this.commitMesh(rest, part.id, mesh, 'history.modelFaceColor');
+  }
+
+  /** Select every face showing the same colour as a selected one. */
+  selectSameColor(): boolean {
+    const poly = this.poly;
+    const part = this.model?.parts.find((p) => p.id === poly?.partId);
+    if (!poly || !part || poly.mode !== 'faces' || !poly.ids.length) return false;
+    poly.select(facesAlike(part.mesh, poly.ids, part.color));
     return true;
   }
 
@@ -433,7 +460,7 @@ export class ModelEditor {
       snap: this.snap,
       grid: this.grid,
       draft: this.draft ? { kind: this.draft.kind, points: this.draft.points.length, source: this.draft.source, ready: this.draftProfile() !== null } : null,
-      polygons: this.poly ? { partId: this.poly.partId, mode: this.poly.mode, count: this.poly.ids.length, xray: this.poly.xray, mirror: this.poly.mirror, middle: this.polyMiddle(), op: this.lastOp && this.lastOp.at === this.host.history.index ? { kind: this.lastOp.kind, params: { ...this.lastOp.params } } : null } : null,
+      polygons: this.poly ? { partId: this.poly.partId, mode: this.poly.mode, count: this.poly.ids.length, xray: this.poly.xray, mirror: this.poly.mirror, middle: this.polyMiddle(), faceColor: this.polyFaceColor(), op: this.lastOp && this.lastOp.at === this.host.history.index ? { kind: this.lastOp.kind, params: { ...this.lastOp.params } } : null } : null,
       extrude: { ...this.extrude },
       spin: { ...this.spin },
       mirrored: !!m && this.selected.length > 0 && this.selected.every((id) => m.parts.find((q) => q.id === id)?.mirror === true),

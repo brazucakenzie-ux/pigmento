@@ -55,6 +55,9 @@ export function ModelTab() {
           <ActionButton id="model.xray" variant="small" />
           <ActionButton id="model.mirrorEdits" variant="small" />
         </div>
+        <div className="rb-stack">
+          <ActionButton id="model.sameColor" variant="small" />
+        </div>
       </RibbonGroup>
       {polygons ? (
         <RibbonGroup label={t('group.modelOps')}>
@@ -219,6 +222,14 @@ export function ModelEditorFields() {
       <>
         <span className="opt-hint">{t(polygons.mode === 'points' ? 'model.selectedPoints' : polygons.mode === 'edges' ? 'model.selectedEdges' : 'model.selectedFaces', { n: polygons.count })}</span>
         {polygons.op ? <OpFields kind={polygons.op.kind} params={polygons.op.params} /> : null}
+        {polygons.faceColor ? (
+          <>
+            <SwatchField label={t('model.faceColor')} value={polygons.faceColor} onChange={(c) => engine.modelEditor?.colorFaces(c)} />
+            <button type="button" className="btn" data-tip={t('model.partColorTip')} onClick={() => engine.modelEditor?.colorFaces(null)}>
+              {t('model.partColor')}
+            </button>
+          </>
+        ) : null}
         {polygons.middle ? <MiddleFields middle={polygons.middle} /> : null}
       </>
     );

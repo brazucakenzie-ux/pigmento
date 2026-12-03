@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildShape } from '@engine/model/library';
 import { faceCentre, faceNormal, meshBounds, meshProblem, type Mesh } from '@engine/model/mesh';
 import { edgeBetween, meshEdges } from '@engine/model/meshEdit';
-import { bevelEdges, deleteElements, extrudeFaces, fillHoles, flipFaces, insetFaces, knife, loopCut, mergePoints, splitFaces, triangulateFaces } from '@engine/model/meshOps';
+import { bevelEdges, colorFaces, deleteElements, extrudeFaces, facesAlike, fillHoles, flipFaces, insetFaces, knife, loopCut, mergePoints, splitFaces, triangulateFaces } from '@engine/model/meshOps';
 
 /** Every edge is used once each way: a closed, consistently wound surface. */
 function closed(m: Mesh): boolean {
@@ -161,5 +161,20 @@ describe('merge, split, fill, delete, flip and triangulate', () => {
     expect(tri.mesh.faces).toHaveLength(7);
     expect(tri.ids).toHaveLength(2);
     expect(closed(tri.mesh)).toBe(true);
+  });
+});
+
+describe('faces’ colours', () => {
+  it('colours faces (or gives them back their part’s), and finds faces showing the same colour', () => {
+    const b = box();
+    const RED = { r: 200, g: 0, b: 0, a: 255 };
+    const PART = { r: 1, g: 2, b: 3, a: 255 };
+    const c = colorFaces(b, [0, 2], RED);
+    expect(c.faces[0].color).toEqual(RED);
+    expect(c.faces[1].color).toBeNull();
+    expect(colorFaces(c, [0, 2], RED)).toBe(c);
+    expect(facesAlike(c, [2], PART)).toEqual([0, 2]);
+    expect(facesAlike(c, [1], PART)).toEqual([1, 3, 4, 5]);
+    expect(colorFaces(c, [0], null).faces[0].color).toBeNull();
   });
 });

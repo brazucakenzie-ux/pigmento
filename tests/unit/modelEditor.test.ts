@@ -587,3 +587,26 @@ describe('operations on points, edges and faces', () => {
     expect(Math.min(...xs)).toBe(-70);
   });
 });
+
+describe('faces’ colours in the model editor', () => {
+  it('colours the selected faces (both halves with Mirror edits) and selects faces of the same colour', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, anim, piece, history } = setup(m);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    editor.poly!.setMirror(true);
+    const mesh = m.parts[0].mesh;
+    const right = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][0] === 50));
+    editor.poly!.select([right]);
+    const steps = history.length;
+    expect(editor.colorFaces({ r: 10, g: 20, b: 30, a: 9 })).toBe(true);
+    expect(history.length).toBe(steps + 1);
+    const faces = anim.piece(piece.id)!.model!.parts[0].mesh.faces;
+    expect(faces.filter((f) => f.color?.r === 10)).toHaveLength(2);
+    expect(editor.info().polygons!.faceColor).toEqual({ r: 10, g: 20, b: 30, a: 255 });
+    editor.poly!.setMirror(false);
+    editor.poly!.select([right]);
+    expect(editor.selectSameColor()).toBe(true);
+    expect(editor.poly!.ids).toHaveLength(2);
+  });
+});
