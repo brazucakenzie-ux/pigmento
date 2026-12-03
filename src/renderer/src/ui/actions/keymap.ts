@@ -191,6 +191,14 @@ export function handleGlobalKey(e: KeyboardEvent): void {
       e.preventDefault();
       return;
     }
+    // The arrows move the selected points (or parts) across the view: a grid step, five with Shift, one pixel with Ctrl.
+    const arrow = NUDGE[e.key];
+    if (arrow && !e.altKey && engine.modelEditor && !(e.target instanceof HTMLElement && e.target.closest('.ribbon, .sidepanel, .timeline'))) {
+      const ed = engine.modelEditor;
+      ed.nudge(arrow[0], arrow[1], e.ctrlKey ? 1 : ed.grid * (e.shiftKey ? 5 : 1));
+      e.preventDefault();
+      return;
+    }
     // An outline being made: Enter makes the part, Backspace takes back a point.
     if (engine.modelEditor?.drafting && (e.key === 'Enter' || e.key === 'Backspace')) {
       if (e.key === 'Enter') engine.modelEditor.finishProfile();

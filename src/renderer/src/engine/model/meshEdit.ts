@@ -1,4 +1,5 @@
 import type { Vec3 } from '../anim/space';
+import { frameApply, type Frame } from '../anim/frames';
 import type { Mesh } from './mesh';
 
 /**
@@ -233,4 +234,34 @@ export function withTwins(m: Mesh, mode: ElementMode, ids: readonly number[]): n
     }
   }
   return [...out].sort((x, y) => x - y);
+}
+
+/**
+ * Points moved by T (in the mesh's own space). With `mirror`, a point's twin across the middle
+ * follows it mirrored (the one on the right leading when both are chosen), and a point on the
+ * middle stays on it.
+ */
+export function movePoints(m: Mesh, ids: readonly number[], T: Readonly<Frame>, mirror = false): Mesh {
+  const pts = m.points.map((p) => [p[0], p[1], p[2]] as Vec3);
+  const chosen = new Set(ids);
+  const twin = mirror ? twinPoints(m) : null;
+  for (const i of chosen) {
+    const t = twin ? twin[i] : -1;
+    if (t >= 0 && t !== i && chosen.has(t) && m.points[i][0] < 0) continue;
+    const q = frameApply(T, m.points[i][0], m.points[i][1], m.points[i][2]);
+    if (t === i) pts[i] = [0, q[1], q[2]];
+    else {
+      pts[i] = q;
+      if (t >= 0) pts[t] = [-q[0], q[1], q[2]];
+    }
+  }
+  return { points: pts, faces: m.faces };
+}
+
+/** The middle of some points of a mesh, or null for none. */
+export function pointsMiddle(m: Mesh, ids: readonly number[]): Vec3 | null {
+  if (!ids.length) return null;
+  const s: Vec3 = [0, 0, 0];
+  for (const i of ids) for (let k = 0; k < 3; k++) s[k] += m.points[i][k] / ids.length;
+  return s;
 }

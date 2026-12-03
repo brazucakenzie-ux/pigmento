@@ -185,7 +185,13 @@ export function ModelEditorFields() {
   const look = useUi((s) => s.modelEditor?.look);
   const polygons = useUi((s) => s.modelEditor?.polygons ?? null);
   if (draft) return <DraftFields draft={draft} />;
-  if (polygons) return <span className="opt-hint">{t(polygons.mode === 'points' ? 'model.selectedPoints' : polygons.mode === 'edges' ? 'model.selectedEdges' : 'model.selectedFaces', { n: polygons.count })}</span>;
+  if (polygons)
+    return (
+      <>
+        <span className="opt-hint">{t(polygons.mode === 'points' ? 'model.selectedPoints' : polygons.mode === 'edges' ? 'model.selectedEdges' : 'model.selectedFaces', { n: polygons.count })}</span>
+        {polygons.middle ? <MiddleFields middle={polygons.middle} /> : null}
+      </>
+    );
   if (part) return <PartFields part={part} />;
   if (count > 1 && color)
     return (
@@ -207,6 +213,21 @@ export function ModelEditorFields() {
         </>
       ) : null}
       <span className="opt-hint">{t('model.noPart')}</span>
+    </>
+  );
+}
+
+/** Where the selected points' middle is (in the part's own space): typing a number moves them all. */
+function MiddleFields({ middle }: { middle: Vec3 }) {
+  return (
+    <>
+      {(['x', 'y', 'z'] as const).map((a, i) => (
+        <span className="opt tf-field" key={a}>
+          <span>{t(`model.middle.${a}`)}</span>
+          <NumberField className="num tf-num" value={Math.round(middle[i] * 10) / 10} min={-100000} max={100000} decimals={1} label={t(`model.middle.${a}`)} onChange={(v) => engine.modelEditor?.movePointsTo(i as 0 | 1 | 2, v)} onEnter={() => (document.activeElement as HTMLElement | null)?.blur()} />
+          <span className="unit">px</span>
+        </span>
+      ))}
     </>
   );
 }

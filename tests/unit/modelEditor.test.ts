@@ -5,6 +5,7 @@ import { AnimationController, type AnimHost } from '@engine/anim/AnimationContro
 import { buildShape, modelFromShape } from '@engine/model/library';
 import { HOME_PLACE, modelBounds, modelTriangles, type Model } from '@engine/model/model';
 import { ModelEditor } from '@engine/model/editor/ModelEditor';
+import { movePoints } from '@engine/model/meshEdit';
 import { VIEW_ANGLES, fitView, namedView, orbit, pan, projectPoint, viewName, viewRay, zoomAt, type ModelCamera } from '@engine/model/editor/modelCamera';
 import type { Vec3 } from '@engine/anim/space';
 
@@ -468,5 +469,71 @@ describe('selecting points, edges and faces', () => {
     s.select([right]);
     expect(s.ids).toHaveLength(2);
     expect(s.ids.map((f) => Math.sign(mesh.faces[f].v.reduce((t, v) => t + mesh.points[v][0], 0))).sort()).toEqual([-1, 1]);
+  });
+});
+
+describe('moving points, edges and faces', () => {
+  const pointsOf = (editor: ModelEditor) => editor.shown!.parts[0].mesh.points;
+
+  it('moves the selected face with the gizmo, making the part a plain mesh, in one step', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, history, anim, piece } = setup(m);
+    front(editor);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    editor.poly!.setXray(true);
+    const mesh = m.parts[0].mesh;
+    const right = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][0] === 50));
+    editor.poly!.select([right]);
+    // The gizmo on the face's middle (450, 300): its X arrow to the right.
+    const steps = history.length;
+    editor.pointerDown({ x: 520, y: 300 }, 0, 21, { shift: false, space: false });
+    editor.pointerMove({ x: 563, y: 300 }, 21);
+    editor.pointerUp({ x: 563, y: 300 }, 21);
+    expect(history.length).toBe(steps + 1);
+    const part = anim.piece(piece.id)!.model!.parts[0];
+    expect(part.shape).toBeNull();
+    // Snapped to the grid: the face's middle from x = 50 to 100.
+    const xs = mesh.faces[right].v.map((v) => part.mesh.points[v][0]);
+    expect(xs).toEqual([100, 100, 100, 100]);
+    expect(editor.info().polygons!.count).toBe(1);
+    history.undo();
+    expect(anim.piece(piece.id)!.model!.parts[0].shape).not.toBeNull();
+  });
+
+  it('keeps both halves mirrored with Mirror edits, the middle on the middle', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor } = setup(m);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    editor.setElementMode('points');
+    editor.poly!.setMirror(true);
+    // A corner on the right: its twin on the left comes too.
+    const corner = m.parts[0].mesh.points.findIndex((p) => p[0] === 50 && p[1] === -50 && p[2] === -50);
+    editor.poly!.select([corner]);
+    expect(editor.poly!.ids).toHaveLength(2);
+    // Moved out to the right by the numbers: the twin goes out to the left.
+    expect(editor.movePointsTo(0, 30)).toBe(true);
+    const pts = pointsOf(editor);
+    const twin = pts.findIndex((p) => p[0] === -80);
+    expect(pts[corner]).toEqual([80, -50, -50]);
+    expect(pts[twin]).toEqual([-80, -50, -50]);
+    // Points on the middle stay on it.
+    expect(movePoints({ points: [[0, 5, 0], [10, 5, 0], [-10, 5, 0]], faces: [] }, [0, 1, 2], [1, 0, 0, 7, 0, 1, 0, 2, 0, 0, 1, 0], true).points).toEqual([[0, 7, 0], [17, 7, 0], [-17, 7, 0]]);
+  });
+
+  it('nudges the selection across the view with the arrows, parts too', () => {
+    const m = modelFromShape('box', { width: 100, height: 100, depth: 100 }, CLAY, 'Box');
+    const { editor, anim, piece } = setup(m);
+    front(editor);
+    editor.select([m.parts[0].id]);
+    expect(editor.nudge(1, 0, 20)).toBe(true);
+    expect(anim.piece(piece.id)!.model!.parts[0].place.position).toEqual([20, 0, 0]);
+    editor.editPolygons();
+    editor.setElementMode('points');
+    editor.poly!.select([0]);
+    const before = pointsOf(editor)[0];
+    expect(editor.nudge(0, -1, 5)).toBe(true);
+    expect(pointsOf(editor)[0]).toEqual([before[0], before[1] - 5, before[2]]);
   });
 });

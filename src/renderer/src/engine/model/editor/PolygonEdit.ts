@@ -1,7 +1,6 @@
 import type { RGBA } from '../../core/color';
 import type { Point } from '../../core/geometry';
 import { frameChain, type Frame } from '../../anim/frames';
-import type { Vec3 } from '../../anim/space';
 import { faceCentre, type Mesh } from '../mesh';
 import { convertSelection, edgeLoop, faceEdgesOf, faceLoop, meshEdges, selectionPoints, withTwins, type ElementMode } from '../meshEdit';
 import { partFrames, type Model, type Part } from '../model';
@@ -328,12 +327,4 @@ function segmentDistance(p: Point, a: { x: number; y: number }, b: { x: number; 
   const l2 = dx * dx + dy * dy;
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
   return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
-}
-
-/** The middle of the selected points in the part's own space (for the gizmo and the numbers). */
-export function pointsMiddle(m: Mesh, ids: readonly number[]): Vec3 | null {
-  if (!ids.length) return null;
-  const s: Vec3 = [0, 0, 0];
-  for (const i of ids) for (let k = 0; k < 3; k++) s[k] += m.points[i][k] / ids.length;
-  return s;
 }

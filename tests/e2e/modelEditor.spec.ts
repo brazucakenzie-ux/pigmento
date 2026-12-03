@@ -389,8 +389,8 @@ test('polygons: Tab edits a part’s points, edges and faces; click, Shift, box,
   await page.mouse.click(nearRight.x, nearRight.y);
   await page.keyboard.up('Alt');
   await expect(bar).toContainText('Faces selected: 4');
-  // The face in front, clicked.
-  const mid = await onPage(page, 0, 0, -50);
+  // The face in front, clicked (off its middle, where the ring's gizmo now is).
+  const mid = await onPage(page, -30, -30, -50);
   await page.mouse.click(mid.x, mid.y);
   await expect(bar).toContainText('Faces selected: 1');
   // As points: its four corners.
@@ -429,4 +429,43 @@ test('polygons: Tab edits a part’s points, edges and faces; click, Shift, box,
   expect(await editor(page)).not.toBeNull();
   await page.keyboard.press('Escape');
   expect(await editor(page)).toBeNull();
+});
+
+test('polygons: the gizmo, numbers and arrow keys move what’s selected, each one step; the part becomes a plain mesh', async () => {
+  const { page } = h;
+  await editBox(page);
+  const bar = page.locator('.optionsbar');
+  await page.keyboard.press('1');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Tab');
+  const mid = await onPage(page, 0, 0, -50);
+  await page.mouse.click(mid.x, mid.y);
+  await expect(bar).toContainText('Faces selected: 1');
+  await expect(bar.getByRole('textbox', { name: 'Middle X' })).toHaveValue('0.0');
+
+  // The gizmo's X arrow drags the face right, snapped to the grid.
+  const g = (await page.evaluate(() => window.__pigmentoTest!.editorGizmo()))!;
+  const box = (await page.locator('.canvas-host').boundingBox())!;
+  const scale = (await editor(page))!.camera.scale;
+  const from = { x: box.x + (g.centre.x + g.tips[0].x) / 2, y: box.y + g.centre.y };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 38 * scale, from.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(bar.getByRole('textbox', { name: 'Middle X' })).toHaveValue('40.0');
+  expect(await steps(page)).toContain('Move points');
+
+  // By numbers, and by the arrows (a grid step).
+  await bar.getByRole('textbox', { name: 'Middle Y' }).fill('-10');
+  await bar.getByRole('textbox', { name: 'Middle Y' }).press('Enter');
+  await expect(bar.getByRole('textbox', { name: 'Middle Y' })).toHaveValue('-10.0');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByRole('textbox', { name: 'Middle X' })).toHaveValue('60.0');
+
+  // Back to parts: no library sizes any more (a plain mesh), and undo brings them back.
+  await page.keyboard.press('Tab');
+  await expect(bar.getByRole('textbox', { name: 'Width' })).toHaveCount(0);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
+  await expect(bar.getByRole('textbox', { name: 'Width' })).toHaveValue('100');
 });
