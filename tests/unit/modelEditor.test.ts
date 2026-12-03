@@ -388,3 +388,85 @@ describe('mirror, colours and ink in the model editor', () => {
     expect(anim.piece(piece.id)!.model!.look.outlineWidth).toBe(4);
   });
 });
+
+describe('selecting points, edges and faces', () => {
+  const click = (editor: ModelEditor, x: number, y: number, mods: { shift?: boolean; alt?: boolean } = {}) => {
+    editor.pointerDown({ x, y }, 0, 11, { shift: !!mods.shift, space: false, alt: !!mods.alt });
+    editor.pointerUp({ x, y }, 11);
+  };
+  const box = (editor: ModelEditor, x0: number, y0: number, x1: number, y1: number, shift = false) => {
+    editor.pointerDown({ x: x0, y: y0 }, 0, 12, { shift, space: false });
+    editor.pointerMove({ x: x1, y: y1 }, 12);
+    editor.pointerUp({ x: x1, y: y1 }, 12);
+  };
+
+  it('edits one part’s polygons (Tab), and says so when no one part is selected', () => {
+    const { editor, told } = setup(twoBoxes());
+    expect(editor.editPolygons()).toBe(false);
+    expect(told).toEqual(['notice.modelPickPart']);
+    editor.select(['right']);
+    expect(editor.editPolygons()).toBe(true);
+    expect(editor.info().polygons).toMatchObject({ partId: 'right', mode: 'faces', count: 0 });
+    // Selecting another part goes back to parts; so does Esc.
+    editor.select([]);
+    expect(editor.info().polygons).toBeNull();
+    editor.select(['right']);
+    editor.editPolygons();
+    expect(editor.cancel()).toBe(true);
+    expect(editor.info().polygons).toBeNull();
+  });
+
+  it('picks the face in front, and box-selects only what shows (or everything in X-ray)', () => {
+    const { editor, anim, piece } = setup(twoBoxes());
+    front(editor);
+    const id = anim.piece(piece.id)!.model!.parts[0].id;
+    editor.select([id]);
+    editor.editPolygons();
+    const mesh = anim.piece(piece.id)!.model!.parts[0].mesh;
+    const facing = mesh.faces.findIndex((f) => f.v.every((v) => mesh.points[v][2] === -50));
+    click(editor, 400, 300);
+    expect(editor.poly!.ids).toEqual([facing]);
+    click(editor, 700, 100);
+    expect(editor.poly!.ids).toEqual([]);
+    box(editor, 300, 200, 500, 400);
+    expect(editor.poly!.ids).toEqual([facing]);
+    editor.setElementMode('points');
+    expect(editor.poly!.ids).toHaveLength(4);
+    box(editor, 300, 200, 500, 400);
+    expect(editor.poly!.ids).toHaveLength(4);
+    editor.poly!.setXray(true);
+    box(editor, 300, 200, 500, 400);
+    expect(editor.poly!.ids).toHaveLength(8);
+    // Shift adds to the selection, or takes out what's in it already.
+    editor.poly!.setXray(false);
+    click(editor, 450, 350);
+    expect(editor.poly!.ids).toHaveLength(1);
+    click(editor, 350, 250, { shift: true });
+    expect(editor.poly!.ids).toHaveLength(2);
+    click(editor, 350, 250, { shift: true });
+    expect(editor.poly!.ids).toHaveLength(1);
+    editor.poly!.selectAll();
+    expect(editor.poly!.ids).toHaveLength(8);
+  });
+
+  it('picks a ring of faces with Alt, and both halves with Mirror edits', () => {
+    const m = modelFromShape('cylinder', { width: 100, height: 100, depth: 100, sides: 8 }, CLAY, 'Can');
+    const { editor, piece, anim } = setup(m);
+    front(editor);
+    editor.select([m.parts[0].id]);
+    editor.editPolygons();
+    // Alt+click beside an upright edge on the front: the ring of sides round the can.
+    const mesh = anim.piece(piece.id)!.model!.parts[0].mesh;
+    const sides = mesh.faces.filter((f) => f.v.length === 4).length;
+    const s = editor.poly!;
+    const near = s.part()!.mesh.points.map((p) => ({ p, at: projectPoint(editor.camera, W, H, p)! })).filter(({ p }) => p[2] < 0 && p[1] > 0).sort((a, b) => a.at.x - b.at.x)[1];
+    click(editor, near.at.x, 300, { alt: true });
+    expect(editor.poly!.ids).toHaveLength(sides);
+    // Mirror edits: a face on the right brings its twin on the left.
+    s.setMirror(true);
+    const right = mesh.faces.findIndex((f) => f.v.length === 4 && f.v.every((v) => mesh.points[v][0] > 1));
+    s.select([right]);
+    expect(s.ids).toHaveLength(2);
+    expect(s.ids.map((f) => Math.sign(mesh.faces[f].v.reduce((t, v) => t + mesh.points[v][0], 0))).sort()).toEqual([-1, 1]);
+  });
+});

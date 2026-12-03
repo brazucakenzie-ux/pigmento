@@ -666,6 +666,13 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - **Part moves** (agreed: "Like pieces"): in the editor, a part's keyframe button keys it at the frame shown; after that, moving it at a frame keys it there. Spin forever works as for pieces. Parts with moves get rows under their model in the timeline.
   - The editor's keys work only while it's open (they never clash with the tools' letters); saving, undo, the timeline and help keep theirs.
 - **Code** (proposed for 9A): the engine's `model/` holds meshes, the shape library, editing operations, unwrapping, and glTF and OBJ. `render/ModelRenderer` draws on the GPU. The editor is a mode of the canvas in the engine, with its chrome in `ui/`.
+- **Polygon editing** (agreed for 9C on 2026-12-03: "Yes, as proposed"):
+  - Tab edits the selected part's polygons; Points, Edges and Faces are picked in the Model tab (agreed keys: Alt+1, Alt+2, Alt+3, so 1, 3, 5 and 7 stay the views).
+  - Click selects, Shift adds, dragging on empty space box-selects, Alt+click picks a loop, Ctrl+A selects all, and Alt+Z turns on X-ray to see and select through the model.
+  - The same gizmo, W/E/R keys, numbers and snapping move, turn and scale what's selected.
+  - A library or profile part edited this way becomes a plain mesh: its sizes or profile settings go, and undo brings them back.
+  - **Operations** (agreed: "Apply, then adjust"): each applies at once with a sensible amount; its amount and steps sit in the options bar, changing it live until something else is done. Keys: Ctrl+E extrude, I inset, Ctrl+B bevel, Ctrl+R loop cut, K knife, M merge, Y split, Alt+F fill, X (or Delete) delete, Shift+N flip, Ctrl+T triangulate.
+  - **Mirror edits** (agreed: "Twin both halves"): a switch that matches points, edges and faces with their twins across the middle, so every move and operation happens to both halves, mirrored.
 - **AI assistants** (proposed for 9E): tools to make and edit models, kept few. Since 1.4.1, assistants have 41 tools, already one over Cursor's long-documented 40.
 - **Left out of 1.5.0** (proposed):
   - Bones and skinning (characters that bend), smooth (subdivision) surfaces and sculpting, and cutting one part with another (booleans).
@@ -716,7 +723,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - The 1.4.2 on-demand assistant test failed once more in a full run, this time in its clean-up: Windows refused to delete the test's profile folder while the Pigmento it started was still letting go of it. The clean-up now retries.
 
 **Stop 9C — Polygon editing**
-- [ ] 9.13 Selecting points, edges and faces: click, Shift to add, box select, loops, select all, and X-ray to select through the model (+ unit tests, e2e)
+- [x] 9.13 Selecting points, edges and faces: click, Shift to add, box select, loops, select all, and X-ray to select through the model (+ unit tests, e2e)
 - [ ] 9.14 Moving, turning and scaling them, along an axis or freely, by gizmo, keys or numbers, with snapping (+ e2e)
 - [ ] 9.15 Operations, with mirror keeping both halves (+ unit tests, e2e):
   - extrude, inset and bevel

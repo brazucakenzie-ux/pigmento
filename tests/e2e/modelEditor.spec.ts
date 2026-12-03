@@ -283,8 +283,8 @@ test('mirror follows its part live; parts take a colour; the model’s ink goes 
   // Off the grid's lines and axes.
   const background = await pixelAt(page, 70, 70, 0);
   expect(same(await pixelAt(page, -130, 10, 0), background)).toBe(true);
-  await ribbon.getByRole('button', { name: 'Mirror' }).click();
-  await expect(ribbon.getByRole('button', { name: 'Mirror' })).toHaveAttribute('aria-pressed', 'true');
+  await ribbon.getByRole('button', { name: 'Mirror', exact: true }).click();
+  await expect(ribbon.getByRole('button', { name: 'Mirror', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(same(await pixelAt(page, -130, 10, 0), background)).toBe(false);
   // Moved, its copy goes the other way.
   await field('X', '170');
@@ -369,4 +369,64 @@ test('moving parts: a spinning one and a keyed one, rows in the timeline, posed 
       return sum;
     }, f);
   expect(await look(0)).not.toBe(await look(2));
+});
+
+test('polygons: Tab edits a part’s points, edges and faces; click, Shift, box, X-ray and select all; Esc back out', async () => {
+  const { page } = h;
+  await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  await page.keyboard.press('1');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('Tab');
+  await expect(ribbon.getByRole('button', { name: 'Edit polygons' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(ribbon.getByRole('button', { name: 'Faces' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.statusbar')).toContainText('Alt+click for a loop');
+
+  // Alt+click on the front face, nearer its right side: the ring of faces round the box across that side.
+  const nearRight = await onPage(page, 30, 0, -50);
+  await page.keyboard.down('Alt');
+  await page.mouse.click(nearRight.x, nearRight.y);
+  await page.keyboard.up('Alt');
+  await expect(bar).toContainText('Faces selected: 4');
+  // The face in front, clicked.
+  const mid = await onPage(page, 0, 0, -50);
+  await page.mouse.click(mid.x, mid.y);
+  await expect(bar).toContainText('Faces selected: 1');
+  // As points: its four corners.
+  await page.keyboard.press('Alt+1');
+  await expect(ribbon.getByRole('button', { name: 'Points' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(bar).toContainText('Points selected: 4');
+  // A box round all of it: the four in front (the four behind don't show) — or all eight in X-ray.
+  const a = await onPage(page, -80, -80, 0);
+  const b = await onPage(page, 80, 80, 0);
+  const boxAll = async () => {
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await page.mouse.click(a.x - 30, a.y - 30);
+  await expect(bar).toContainText('Points selected: 0');
+  await boxAll();
+  await expect(bar).toContainText('Points selected: 4');
+  await page.keyboard.press('Alt+z');
+  await expect(ribbon.getByRole('button', { name: 'X-ray' })).toHaveAttribute('aria-pressed', 'true');
+  await boxAll();
+  await expect(bar).toContainText('Points selected: 8');
+  // Ctrl+A: none when all are selected, all again after.
+  await page.keyboard.press('Control+a');
+  await expect(bar).toContainText('Points selected: 0');
+  await page.keyboard.press('Control+a');
+  await expect(bar).toContainText('Points selected: 8');
+  // Edges: those the points make.
+  await page.keyboard.press('Alt+2');
+  await expect(bar).toContainText('Edges selected: 12');
+
+  // Esc: back to parts, then out of the editor.
+  await page.keyboard.press('Escape');
+  await expect(ribbon.getByRole('button', { name: 'Edit polygons' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await editor(page)).not.toBeNull();
+  await page.keyboard.press('Escape');
+  expect(await editor(page)).toBeNull();
 });

@@ -39,6 +39,19 @@ export function ModelTab() {
           <ActionButton id="model.rename" variant="small" />
         </div>
       </RibbonGroup>
+      <RibbonGroup label={t('group.modelPolygons')}>
+        <ActionButton id="model.polygons" />
+        <div className="rb-stack">
+          <ActionButton id="model.points" variant="small" />
+          <ActionButton id="model.edges" variant="small" />
+          <ActionButton id="model.faces" variant="small" />
+        </div>
+        <div className="rb-stack">
+          <ActionButton id="model.selectAll" variant="small" />
+          <ActionButton id="model.xray" variant="small" />
+          <ActionButton id="model.mirrorEdits" variant="small" />
+        </div>
+      </RibbonGroup>
       <RibbonGroup label={t('group.modelMake')}>
         <ActionButton id="model.extrude" />
         <ActionButton id="model.spin" />
@@ -170,7 +183,9 @@ export function ModelEditorFields() {
   const draft = useUi((s) => s.modelEditor?.draft ?? null);
   const color = useUi((s) => s.modelEditor?.color ?? null);
   const look = useUi((s) => s.modelEditor?.look);
+  const polygons = useUi((s) => s.modelEditor?.polygons ?? null);
   if (draft) return <DraftFields draft={draft} />;
+  if (polygons) return <span className="opt-hint">{t(polygons.mode === 'points' ? 'model.selectedPoints' : polygons.mode === 'edges' ? 'model.selectedEdges' : 'model.selectedFaces', { n: polygons.count })}</span>;
   if (part) return <PartFields part={part} />;
   if (count > 1 && color)
     return (

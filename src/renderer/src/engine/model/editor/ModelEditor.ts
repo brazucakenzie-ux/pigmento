@@ -12,6 +12,8 @@ import { focalLength, fitView, gridPlane, namedView, orbit, pan, projectPoint, s
 import { alongLine, axisRotation, gizmoShape, hitGizmo, onViewPlane, viewDirection, type GizmoHandle, type GizmoMode, type GizmoShape } from './gizmo';
 import { addPart, addProfilePart, clonePlace, colorParts, deleteParts, keyPart, mirrorParts, placePartAt, setPartPivot, setPartSpin, unkeyPart, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
 import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type ProfilePlane } from '../profile';
+import { PolygonEdit } from './PolygonEdit';
+import type { ElementMode } from '../meshEdit';
 
 /**
  * The model editor: one model piece's model, seen in a view of its own that turns, slides and
@@ -88,6 +90,8 @@ export interface ModelEditorInfo {
   /** The grid's spacing, in model pixels. */
   grid: number;
   draft: ModelEditorDraft | null;
+  /** Polygon editing: the part, what's picked (points, edges or faces), how many are selected, X-ray and Mirror edits. */
+  polygons: { partId: string; mode: ElementMode; count: number; xray: boolean; mirror: boolean } | null;
   extrude: ExtrudeSettings;
   spin: SpinSettings;
   /** Every selected part is mirrored. */
@@ -104,7 +108,7 @@ export interface ModelEditorColors {
 }
 
 /** Draws a model's triangles onto the view (the GPU, or the CPU if it can't). */
-export type PaintModel = (ctx: CanvasRenderingContext2D, sm: ScreenModel, area: Rect) => void;
+export type PaintModel = (ctx: CanvasRenderingContext2D, sm: ScreenModel, area: Rect, alpha?: number) => void;
 
 const AXIS_COLORS = ['#e5484d', '#46a758', '#3e7bfa'];
 const HOT = '#ffc53d';
@@ -126,11 +130,14 @@ const WORLD_AXES: Vec3[] = [
 ];
 
 interface ViewDrag {
-  kind: 'orbit' | 'pan' | 'click';
+  kind: 'orbit' | 'pan' | 'click' | 'elements';
   id: number;
   start: Point;
   last: Point;
   shift: boolean;
+  alt?: boolean;
+  /** Polygon editing: the box being dragged out, once the pointer has moved. */
+  box?: { x: number; y: number; w: number; h: number } | null;
 }
 
 interface GizmoDrag {
@@ -167,6 +174,8 @@ export class ModelEditor {
   extrude: ExtrudeSettings = { depth: 20, bevel: 0, bevelSteps: 1 };
   spin: SpinSettings = { sides: 12, angle: Math.PI * 2, axis: 'vertical' };
   private draft: Draft | null = null;
+  /** Polygon editing of one part, while it's on. */
+  poly: PolygonEdit | null = null;
   /** The model with the part the outline would make. */
   private draftModel: Model | null = null;
   selected: string[] = [];
@@ -234,7 +243,52 @@ export class ModelEditor {
     if (!m) return false;
     const ids = new Set(m.parts.map((p) => p.id));
     this.selected = this.selected.filter((id) => ids.has(id));
+    if (this.poly && !this.poly.refresh()) this.poly = null;
     return true;
+  }
+
+  // ---- polygon editing ----------------------------------------------------------------------
+
+  /**
+   * Edit the selected part's points, edges and faces (the only part, if there's one), or go back
+   * to whole parts. False (and says why) when there isn't one part to edit.
+   */
+  editPolygons(on = !this.poly): boolean {
+    if (!on) {
+      if (!this.poly) return false;
+      this.poly = null;
+      this.changed();
+      return true;
+    }
+    const m = this.model;
+    const id = this.selected.length === 1 ? this.selected[0] : m?.parts.length === 1 ? m.parts[0].id : null;
+    if (!m || !id || this.draft) {
+      this.host.notify('info', 'notice.modelPickPart');
+      return false;
+    }
+    const last = this.poly;
+    this.selected = [id];
+    this.poly = new PolygonEdit(
+      {
+        camera: () => this.camera,
+        size: () => this.size,
+        shown: () => this.shown,
+        screenOf: (model) => this.screen(model, null),
+        changed: () => this.changed(),
+      },
+      id,
+    );
+    if (last) {
+      this.poly.mode = last.mode;
+      this.poly.xray = last.xray;
+      this.poly.mirror = last.mirror;
+    }
+    this.changed();
+    return true;
+  }
+
+  setElementMode(mode: ElementMode): void {
+    this.poly?.setMode(mode);
   }
 
   info(): ModelEditorInfo {
@@ -252,6 +306,7 @@ export class ModelEditor {
       snap: this.snap,
       grid: this.grid,
       draft: this.draft ? { kind: this.draft.kind, points: this.draft.points.length, source: this.draft.source, ready: this.draftProfile() !== null } : null,
+      polygons: this.poly ? { partId: this.poly.partId, mode: this.poly.mode, count: this.poly.ids.length, xray: this.poly.xray, mirror: this.poly.mirror } : null,
       extrude: { ...this.extrude },
       spin: { ...this.spin },
       mirrored: !!m && this.selected.length > 0 && this.selected.every((id) => m.parts.find((q) => q.id === id)?.mirror === true),
@@ -286,6 +341,7 @@ export class ModelEditor {
     const next = ids.filter((id, i) => known.has(id) && ids.indexOf(id) === i);
     if (next.length === this.selected.length && next.every((id, i) => id === this.selected[i])) return;
     this.selected = next;
+    if (this.poly && !(next.length === 1 && next[0] === this.poly.partId)) this.poly = null;
     this.changed();
   }
 
@@ -614,7 +670,7 @@ export class ModelEditor {
   }
 
   /** Right button turns the view, middle (or Space with the left) slides it; the left one drags the gizmo or selects. */
-  pointerDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean; ctrl?: boolean }): void {
+  pointerDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean; ctrl?: boolean; alt?: boolean }): void {
     if (this.drag) return;
     const d = this.draft;
     if (d && button === 0 && !mods.space) {
@@ -633,6 +689,11 @@ export class ModelEditor {
     }
     // While an outline is made, the view stays straight on (it slides and zooms, but doesn't turn).
     if (d && button === 2) return;
+    // Polygon editing: a click picks, a drag on empty space boxes, Alt picks a loop.
+    if (this.poly && button === 0 && !mods.space) {
+      this.drag = { kind: 'elements', id, start: sp, last: sp, shift: mods.shift, alt: mods.alt === true, box: null };
+      return;
+    }
     if (button === 0 && !mods.space) {
       const g = this.gizmo();
       const m = this.posed;
@@ -688,6 +749,12 @@ export class ModelEditor {
       this.changed();
       return;
     }
+    if (d.kind === 'elements') {
+      if (Math.hypot(sp.x - d.start.x, sp.y - d.start.y) <= CLICK_SLOP && !d.box) return;
+      d.box = { x: Math.min(d.start.x, sp.x), y: Math.min(d.start.y, sp.y), w: Math.abs(sp.x - d.start.x), h: Math.abs(sp.y - d.start.y) };
+      this.changed();
+      return;
+    }
     const dx = sp.x - d.last.x;
     const dy = sp.y - d.last.y;
     d.last = sp;
@@ -723,6 +790,19 @@ export class ModelEditor {
       this.changed();
       return;
     }
+    if (d.kind === 'elements') {
+      const poly = this.poly;
+      if (!poly) return;
+      if (d.box) poly.select(poly.inBox(d.box), d.shift);
+      else if (d.alt) poly.select(poly.loopAt(sp), d.shift);
+      else {
+        const hit = poly.pick(sp);
+        if (hit >= 0) poly.select([hit], d.shift);
+        else if (!d.shift) poly.select([]);
+      }
+      this.changed();
+      return;
+    }
     if (d.kind !== 'click' || Math.hypot(sp.x - d.start.x, sp.y - d.start.y) > CLICK_SLOP) return;
     const part = this.partAt(sp);
     if (d.shift) {
@@ -736,6 +816,7 @@ export class ModelEditor {
       this.cancelProfile();
       return true;
     }
+    if (!this.drag && this.poly) return this.editPolygons(false);
     if (!this.drag) return false;
     this.drag = null;
     this.preview = null;
@@ -892,7 +973,9 @@ export class ModelEditor {
     const chosen = new Set(this.selected);
     return screenModelAt(m, shade, viewFrame(this.camera, this.w, this.h), viewSpace(this.w, this.h), light, {
       ortho: this.camera.ortho,
-      inkFor: accent ? (part) => (chosen.has(part.id) ? { color: accent, width: 2.5 } : null) : undefined,
+      // While editing polygons the part's own edges show over it instead of its outline.
+      inkFor: accent ? (part) => (chosen.has(part.id) && !this.poly ? { color: accent, width: 2.5 } : null) : undefined,
+      faceColor: accent && this.poly ? (part, face) => this.poly!.faceTint(part, face, accent) : undefined,
     });
   }
 
@@ -900,13 +983,14 @@ export class ModelEditor {
   draw(ctx: CanvasRenderingContext2D, paint: PaintModel, colors: ModelEditorColors, accent: RGBA): void {
     this.drawGrid(ctx, colors);
     const m = this.shown;
-    if (m) paint(ctx, this.screen(m, this.host.doc.light, accent), { x: 0, y: 0, w: this.w, h: this.h });
+    if (m) paint(ctx, this.screen(m, this.host.doc.light, accent), { x: 0, y: 0, w: this.w, h: this.h }, this.poly?.xray ? 0.45 : 1);
   }
 
   /** Over the view: the gizmo, and which way the axes go in the corner. */
   drawOverlay(ov: Overlay): void {
     const c = ov.ctx;
     if (this.draft) this.drawDraft(c, ov.theme.accent);
+    else if (this.poly) this.poly.drawOverlay(c, ov.theme.accent, this.drag?.kind === 'elements' ? (this.drag.box ?? null) : null);
     else this.drawGizmo(c);
     const R = viewRotation(this.camera);
     const o = { x: 44, y: this.h - 44 };

@@ -185,6 +185,12 @@ export function handleGlobalKey(e: KeyboardEvent): void {
       e.preventDefault();
       return;
     }
+    // Tab with the view focused: a part's polygons, or back to parts.
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && e.target instanceof HTMLElement && e.target.closest('.canvas-host')) {
+      engine.modelEditor?.editPolygons();
+      e.preventDefault();
+      return;
+    }
     // An outline being made: Enter makes the part, Backspace takes back a point.
     if (engine.modelEditor?.drafting && (e.key === 'Enter' || e.key === 'Backspace')) {
       if (e.key === 'Enter') engine.modelEditor.finishProfile();

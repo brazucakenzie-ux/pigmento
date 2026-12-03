@@ -19,6 +19,7 @@ export function StatusBar() {
   const hintOverride = useUi((s) => s.hint);
   const editing = useUi((s) => s.modelEditor !== null);
   const drafting = useUi((s) => s.modelEditor?.draft != null);
+  const polygons = useUi((s) => s.modelEditor?.polygons != null);
   const cursor = useUi((s) => s.cursor);
   const sel = useUi((s) => s.selection.bounds);
   const doc = useUi((s) => s.doc);
@@ -26,7 +27,7 @@ export function StatusBar() {
   const zoom = useUi((s) => s.view.zoom);
   const tool = toolRegistry.get(toolId);
   // The model editor has its own hint (the picture's tools don't work in it).
-  const hint = drafting ? 'modelEditor.drawHint' : editing ? 'modelEditor.hint' : (hintOverride ?? tool?.hintKey);
+  const hint = drafting ? 'modelEditor.drawHint' : polygons ? 'modelEditor.polyHint' : editing ? 'modelEditor.hint' : (hintOverride ?? tool?.hintKey);
   const slider = ((Math.log(zoom) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 1000;
   const size = drag ?? { w: doc.width, h: doc.height };
   return (

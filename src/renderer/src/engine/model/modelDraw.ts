@@ -19,8 +19,9 @@ export interface ScreenModel {
   readonly tris: Float32Array;
   /** Each triangle's colour (straight RGBA, 4 a triangle). */
   readonly colors: Uint8ClampedArray;
-  /** Which part (its place in the model's list) each triangle is of. */
+  /** Which part (its place in the model's list) each triangle is of, and which of that part's faces. */
   readonly triParts: Uint16Array;
+  readonly triFaces: Uint32Array;
   /** The ink outline as triangles in the same form, pulled a hair towards the camera so it sits on its faces; null when off. */
   readonly ink: Float32Array | null;
   /** Each ink triangle's colour (straight RGBA, 4 a triangle). */
@@ -46,6 +47,8 @@ export interface ModelViewOptions {
   ortho?: boolean;
   /** A part's ink instead of the model's own (the editor's selection), or null for the model's own. */
   inkFor?: (part: Part) => { color: RGBA; width: number } | null;
+  /** A face's colour instead of its own (polygon editing's selected faces), or null. */
+  faceColor?: (part: Part, face: number) => RGBA | null;
 }
 
 const triangles = new WeakMap<Mesh, [number, number, number][][]>();
@@ -117,6 +120,7 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
   const tris: number[] = [];
   const colors: number[] = [];
   const triParts: number[] = [];
+  const triFaces: number[] = [];
   const ink: number[] = [];
   const inkColors: number[] = [];
   let x0 = Infinity;
@@ -160,7 +164,7 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
       // The side the camera sees, lit as a sheet's front would be.
       const seen: Vec3 = facing ? n : [-n[0], -n[1], -n[2]];
       const tone = light ? shadeFor([-seen[0], -seen[1], -seen[2]], true, light, shade) : 1;
-      const col = face.color ?? part.color;
+      const col = opts.faceColor?.(part, fi) ?? face.color ?? part.color;
       for (const [a, b, cc] of faceTris[fi]) {
         const sa = screen[face.v[a]];
         const sb = screen[face.v[b]];
@@ -169,6 +173,7 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
         tris.push(sa.x, sa.y, sa.z, sb.x, sb.y, sb.z, sc.x, sc.y, sc.z);
         colors.push(col.r * tone, col.g * tone, col.b * tone, col.a);
         triParts.push(partIndex);
+        triFaces.push(fi);
         take(sa.x, sa.y, sa.z);
         take(sb.x, sb.y, sb.z);
         take(sc.x, sc.y, sc.z);
@@ -221,6 +226,7 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
     tris: new Float32Array(tris),
     colors: new Uint8ClampedArray(colors),
     triParts: new Uint16Array(triParts),
+    triFaces: new Uint32Array(triFaces),
     ink: ink.length ? new Float32Array(ink) : null,
     inkColors: new Uint8ClampedArray(inkColors),
     bounds,
@@ -318,8 +324,13 @@ export function rasterizeModel(sm: ScreenModel, area: Rect): { x: number; y: num
 
 /** The part (its place in the model's list) nearest the camera at canvas point p, or -1 where the model doesn't show. */
 export function modelPick(sm: ScreenModel, p: Point): number {
+  return modelPickFace(sm, p)?.part ?? -1;
+}
+
+/** The part and the face of it nearest the camera at canvas point p, or null where the model doesn't show. */
+export function modelPickFace(sm: ScreenModel, p: Point): { part: number; face: number } | null {
   const b = sm.bounds;
-  if (!b || p.x < b.x || p.y < b.y || p.x > b.x + b.w || p.y > b.y + b.h) return -1;
+  if (!b || p.x < b.x || p.y < b.y || p.x > b.x + b.w || p.y > b.y + b.h) return null;
   const t = sm.tris;
   let best = -1;
   let nearest = -Infinity;
@@ -335,10 +346,58 @@ export function modelPick(sm: ScreenModel, p: Point): number {
     const inv = (w0 / t[i + 2] + w1 / t[i + 5] + w2 / t[i + 8]) / (w0 + w1 + w2);
     if (inv > nearest) {
       nearest = inv;
-      best = sm.triParts[k];
+      best = k;
     }
   }
-  return best;
+  return best < 0 ? null : { part: sm.triParts[best], face: sm.triFaces[best] };
+}
+
+/**
+ * How far the nearest of a model's triangles is from the camera across the view (w × h, a cell
+ * every `step` pixels; Infinity where none is), for telling which points and edges show.
+ */
+export function depthMap(sm: ScreenModel, w: number, h: number, step = 2): { step: number; cols: number; rows: number; z: Float32Array } {
+  const cols = Math.max(1, Math.ceil(w / step));
+  const rows = Math.max(1, Math.ceil(h / step));
+  const z = new Float32Array(cols * rows).fill(Infinity);
+  const t = sm.tris;
+  for (let i = 0; i < t.length; i += 9) {
+    const area = orient(t, i);
+    if (Math.abs(area) < 1e-12) continue;
+    const s = area > 0 ? 1 : -1;
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [t[i], t[i + 1], t[i + 2], t[i + 3], t[i + 4], t[i + 5], t[i + 6], t[i + 7], t[i + 8]];
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx) / step));
+    const x1 = Math.min(cols - 1, Math.floor(Math.max(ax, bx, cx) / step));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy) / step));
+    const y1 = Math.min(rows - 1, Math.floor(Math.max(ay, by, cy) / step));
+    const [ia, ib, ic] = [1 / az, 1 / bz, 1 / cz];
+    for (let gy = y0; gy <= y1; gy++) {
+      const py = (gy + 0.5) * step;
+      for (let gx = x0; gx <= x1; gx++) {
+        const px = (gx + 0.5) * step;
+        const w0 = s * ((bx - px) * (cy - py) - (by - py) * (cx - px));
+        const w1 = s * ((cx - px) * (ay - py) - (cy - py) * (ax - px));
+        const w2 = s * ((ax - px) * (by - py) - (ay - py) * (bx - px));
+        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+        const d = (w0 + w1 + w2) / (w0 * ia + w1 * ib + w2 * ic);
+        const at = gy * cols + gx;
+        if (d < z[at]) z[at] = d;
+      }
+    }
+  }
+  return { step, cols, rows, z };
+}
+
+/** Where model points land on a view (`base` placing them, `space` the camera; straight on with `ortho`), as the model's triangles are drawn; null behind the camera. */
+export function projectPoints(points: readonly Readonly<Vec3>[], base: Readonly<Frame>, space: Space, ortho: boolean): ({ x: number; y: number; z: number } | null)[] {
+  const { cx, cy, f, px, py, pz } = space;
+  const near = f * NEAR;
+  return points.map((q) => {
+    const W = frameApply(base, q[0], q[1], q[2]);
+    if (ortho) return { x: W[0], y: W[1], z: W[2] + ORTHO_DEPTH };
+    const z = W[2] + f - pz;
+    return z > near ? { x: cx + (f * (W[0] - cx - px)) / z, y: cy + (f * (W[1] - cy - py)) / z, z } : null;
+  });
 }
 
 /** The model shows at canvas point p (one of its triangles covers it). */
