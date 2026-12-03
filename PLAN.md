@@ -673,6 +673,14 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - A library or profile part edited this way becomes a plain mesh: its sizes or profile settings go, and undo brings them back.
   - **Operations** (agreed: "Apply, then adjust"): each applies at once with a sensible amount; its amount and steps sit in the options bar, changing it live until something else is done. Keys: Ctrl+E extrude, I inset, Ctrl+B bevel, Ctrl+R loop cut, K knife, M merge, Y split, Alt+F fill, X (or Delete) delete, Shift+N flip, Ctrl+T triangulate.
   - **Mirror edits** (agreed: "Twin both halves"): a switch that matches points, edges and faces with their twins across the middle, so every move and operation happens to both halves, mirrored.
+- **Painting models** (agreed for 9D on 2026-12-03: "Yes, as proposed"):
+  - Paint in the Model tab (or P) paints on the model with Pigmento's brushes, the eraser and fill, using colour 1 and 2 and the brush size.
+  - Strokes are projected from the view, across faces and over their edges. With faces selected, paint stays on them.
+  - Paint lies over the faces' colours, so erasing shows the colour again.
+  - Each part has its own texture, laid out automatically and kept (with its paint) through edits.
+  - **Texture size** (agreed: "512 px"): 512 px for a new part, changeable per part from 256 to 4096.
+  - **The flat texture** (agreed: "Split the editor's view"): the texture lies flat on the left and the model is on the right. Painting works on either, and both show it live.
+  - **Fill** (agreed: "Fill whole faces"): a click paints the whole face under it with colour 1 (or all the selected faces).
 - **AI assistants** (proposed for 9E): tools to make and edit models, kept few. Since 1.4.1, assistants have 41 tools, already one over Cursor's long-documented 40.
 - **Left out of 1.5.0** (proposed):
   - Bones and skinning (characters that bend), smooth (subdivision) surfaces and sculpting, and cutting one part with another (booleans).
@@ -743,7 +751,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - The groups for whole parts (Parts, Make, Look) step aside while editing polygons, so the ribbon fits.
 
 **Stop 9D — Painting models**
-- [ ] 9.18 Unwrapping: each part's faces laid out on its texture automatically (split by angle, then packed). Unwrapped again after editing, keeping the paint on faces that stayed (+ unit tests)
+- [x] 9.18 Unwrapping: each part's faces laid out on its texture automatically (split by angle, then packed). Unwrapped again after editing, keeping the paint on faces that stayed (+ unit tests)
 - [ ] 9.19 Painting on the model, into the part's own texture (+ e2e):
   - every brush, the eraser and fill
   - painted where you see the faces in the editor

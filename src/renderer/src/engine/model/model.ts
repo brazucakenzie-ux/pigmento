@@ -6,6 +6,7 @@ import type { PartProfile } from './profile';
 import { frameChain, IDENTITY_FRAME, type Frame } from '../anim/frames';
 import { rotation, type Vec3 } from '../anim/space';
 import { meshBounds, meshTriangles, transformMesh, type Mesh } from './mesh';
+import type { Surface } from '../raster/Surface';
 
 /**
  * Models: a model is made of parts, each a mesh with its own colour, placed in the model by a
@@ -45,6 +46,12 @@ export interface Part {
   readonly keys?: readonly PartKey[];
   /** Turning on and on (speeds in turns a second, as a piece's spin), on top of its place or keys. */
   readonly spin?: Spin | null;
+  /**
+   * Paint over its faces, where their UVs put them (straight alpha; erased paint shows the faces'
+   * colours again), square; none until it's painted. Never written once it's a part's: painting
+   * makes a new one sharing the tiles it doesn't touch.
+   */
+  readonly texture?: Surface;
 }
 
 /** A part's place at a frame, easing on to the next key. */

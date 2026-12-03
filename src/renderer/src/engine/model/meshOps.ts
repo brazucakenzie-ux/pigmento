@@ -139,7 +139,8 @@ export function extrudeFaces(m: Mesh, mode: ElementMode, ids: readonly number[],
     };
     for (const f of group) {
       const face = m.faces[f];
-      faces[f] = like(face, face.v.map(to));
+      // The face itself goes out with its place on the texture (and its paint).
+      faces[f] = { ...face, v: face.v.map(to) };
       // Walls along the group's edge: from the edge where it was to where it's gone.
       for (let k = 0; k < face.v.length; k++) {
         const a = face.v[k];
