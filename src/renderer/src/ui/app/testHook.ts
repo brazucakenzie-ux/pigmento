@@ -406,6 +406,15 @@ export function installTestHook(): void {
       const d = c.getContext('2d')!.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data;
       return { r: d[0], g: d[1], b: d[2], a: d[3] };
     },
+    /** A model piece's parts' paint: each texture's size and how many of its texels have paint (null: never painted). */
+    modelPaint: (id: string) =>
+      engine.anim.piece(id)?.model?.parts.map((p) => {
+        if (!p.texture) return { size: null, painted: 0 };
+        const d = p.texture.toRGBA();
+        let painted = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 0) painted++;
+        return { size: p.texture.width, painted };
+      }) ?? null,
     /** A model piece's model: the shape and settings that made it, its colour and ink, its sheet and where its origin is. */
     modelInfo: (id: string) => {
       const p = engine.anim.piece(id);

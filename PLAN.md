@@ -752,7 +752,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
 
 **Stop 9D — Painting models**
 - [x] 9.18 Unwrapping: each part's faces laid out on its texture automatically (split by angle, then packed). Unwrapped again after editing, keeping the paint on faces that stayed (+ unit tests)
-- [ ] 9.19 Painting on the model, into the part's own texture (+ e2e):
+- [x] 9.19 Painting on the model, into the part's own texture (+ e2e):
   - every brush, the eraser and fill
   - painted where you see the faces in the editor
   - kept to the selected faces when some are selected

@@ -28,7 +28,7 @@ function setup(model: Model, size = 24) {
   const changed: Surface[] = [];
   const brush = { settings: defaultBrush({ hardness: 1 }), size, opacity: 1, pressure: false };
   const editor = new ModelEditor(
-    { anim, doc, history, editorChanged: () => undefined, notify: () => undefined, primary: RED, secondary: BLUE, modelBrush: () => brush, paintChanged: (t) => void changed.push(t) },
+    { anim, doc, history, editorChanged: () => undefined, notify: () => undefined, primary: RED, secondary: BLUE, modelBrush: (tool) => (tool === 'eraser' ? { ...brush, size: size + 16 } : brush), paintChanged: (t) => void changed.push(t) },
     p.id,
     W,
     H,
@@ -105,6 +105,11 @@ describe('painting on a model', () => {
     s.stroke([-30, -20, -50], [30, -20, -50]);
     p = s.part();
     expect(paintAt(p.mesh, p.texture!, front, [0, -20, -50])[3]).toBe(0);
+    // Erased all of it (the eraser wider than the brush): nothing left, not even round the stroke's soft edge.
+    let left = 0;
+    const d = p.texture!.toRGBA();
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) left++;
+    expect(left).toBe(0);
     s.editor.setPaint('fill');
     const c = s.at([10, 10, -50]);
     s.editor.pointerDown(c, 0, 1, { shift: false, space: false });

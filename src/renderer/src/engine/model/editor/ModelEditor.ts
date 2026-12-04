@@ -6,7 +6,7 @@ import type { Light, Vec3 } from '../../anim/space';
 import type { I18nKey, I18nParams } from '../../../i18n';
 import type { Overlay } from '../../render/Overlay';
 import type { ModelShapeId } from '../library';
-import { modelAt, modelBounds, partFrames, type Model, type ModelLook, type PartPlace } from '../model';
+import { modelAt, modelBounds, partFrames, type Model, type ModelLook, type Part, type PartPlace } from '../model';
 import { modelPick, modelPickFace, screenModelAt, type ScreenModel } from '../modelDraw';
 import { focalLength, fitView, gridPlane, namedView, orbit, pan, projectPoint, startView, viewFrame, viewName, viewRay, viewRotation, viewSpace, zoomAt, type ModelCamera, type ModelViewName } from './modelCamera';
 import { alongLine, axisRotation, gizmoShape, hitGizmo, onViewPlane, viewDirection, type GizmoHandle, type GizmoMode, type GizmoShape } from './gizmo';
@@ -487,7 +487,7 @@ export class ModelEditor {
       color: m?.parts.find((q) => q.id === this.selected[0])?.color ?? null,
       look: m ? { ...m.look, outlineColor: { ...m.look.outlineColor } } : { outline: false, outlineColor: { r: 24, g: 22, b: 34, a: 255 }, outlineWidth: 3 },
       paint: this.paintTool,
-      textureSize: one ? (one.texture?.width ?? DEFAULT_TEXTURE_SIZE) : null,
+      textureSize: this.texturePart() ? (this.texturePart()!.texture?.width ?? DEFAULT_TEXTURE_SIZE) : null,
     };
   }
 
@@ -539,12 +539,20 @@ export class ModelEditor {
     this.changed();
   }
 
-  /** The one part selected: its texture made another size (its paint scaled to fit), one undo step. */
+  /** The part whose texture the options bar shows: the one selected, or a model's only one. */
+  private texturePart(): Part | null {
+    const m = this.model;
+    if (!m) return null;
+    const id = this.selected.length === 1 ? this.selected[0] : m.parts.length === 1 ? m.parts[0].id : null;
+    return m.parts.find((p) => p.id === id) ?? null;
+  }
+
+  /** That part's texture made another size (its paint scaled to fit), one undo step. */
   setTextureSize(size: number): boolean {
     const m = this.model;
-    const id = this.selected.length === 1 ? this.selected[0] : null;
-    if (!m || !id) return false;
-    return this.apply(setTextureSize(m, id, size), 'history.modelTextureSize');
+    const part = this.texturePart();
+    if (!m || !part) return false;
+    return this.apply(setTextureSize(m, part.id, size), 'history.modelTextureSize');
   }
 
   /** The view as the painter sees it. */
@@ -1449,6 +1457,8 @@ export class ModelEditor {
   }
 
   private drawGizmo(c: CanvasRenderingContext2D): void {
+    // Painting: the gizmo can't be used, so it doesn't show.
+    if (this.paintTool) return;
     const g = this.gizmo();
     if (!g) return;
     const s = g.shape;

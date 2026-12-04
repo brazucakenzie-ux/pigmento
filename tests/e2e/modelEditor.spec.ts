@@ -1,6 +1,7 @@
 // The model editor (Milestone 9, Stop 9B): a model's own view over the canvas, its parts, and every change one undo step.
 import { expect, test, type Page } from '@playwright/test';
-import { clickDoc, launchApp, ready, type AppHandle } from './harness';
+import { existsSync } from 'node:fs';
+import { clickDoc, launchApp, ready, tempFile, type AppHandle } from './harness';
 
 let h: AppHandle;
 
@@ -380,7 +381,7 @@ test('polygons: Tab edits a part’s points, edges and faces; click, Shift, box,
   await page.locator('.canvas-host').focus();
   await page.keyboard.press('Tab');
   await expect(ribbon.getByRole('button', { name: 'Edit polygons' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(ribbon.getByRole('button', { name: 'Faces' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(ribbon.getByRole('button', { name: 'Faces', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.statusbar')).toContainText('Alt+click for a loop');
 
   // Alt+click on the front face, nearer its right side: the ring of faces round the box across that side.
@@ -551,4 +552,101 @@ test('faces’ colours: a colour for the selected faces, back to the part’s, a
   await bar.getByRole('button', { name: 'Part’s colour' }).click();
   await expect(bar.getByRole('button', { name: /^Face colour: #000000/ })).toHaveCount(0);
   expect((await steps(page)).filter((s) => s === 'Face colour')).toHaveLength(2);
+});
+
+test('painting: strokes land where the faces show, erase back to the colour, fill whole faces, stay on selected faces, and are saved', async () => {
+  const { page, app } = h;
+  // Colour 1 blue.
+  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  const id = await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  const paint = () => page.evaluate((pid) => window.__pigmentoTest!.modelPaint(pid), id);
+  const blue = (c: Rgba) => c.b > c.r + 60;
+  const red = (c: Rgba) => c.r > c.b + 60;
+  const drag = async (from: [number, number, number], to: [number, number, number]) => {
+    const a = await onPage(page, ...from);
+    const b = await onPage(page, ...to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 12 });
+    await page.mouse.up();
+  };
+  // Paint (P) from the front, with the Brush's options in the options bar.
+  const key = async (k: string) => {
+    await page.locator('.canvas-host').focus();
+    await page.keyboard.press(k);
+  };
+  await key('1');
+  await key('p');
+  await expect(ribbon.getByRole('button', { name: 'Paint', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // The Brush's size, set here, paints here.
+  const size = bar.getByRole('textbox', { name: 'Size' });
+  await size.fill('24');
+  await size.press('Enter');
+  await expect(bar.getByRole('combobox', { name: 'Texture' })).toHaveValue('512');
+  expect(await paint()).toEqual([{ size: null, painted: 0 }]);
+  await drag([-35, 0, -50], [35, 0, -50]);
+  expect(await steps(page)).toContain('Paint');
+  expect(blue(await pixelAt(page, 0, 0, -50))).toBe(true);
+  expect(red(await pixelAt(page, 0, 35, -50))).toBe(true);
+  const [first] = (await paint())!;
+  expect(first.size).toBe(512);
+  expect(first.painted).toBeGreaterThan(200);
+
+  // Erase paint (Shift+P) shows the face's own colour again.
+  await key('Shift+p');
+  await drag([-35, 0, -50], [35, 0, -50]);
+  expect(await steps(page)).toContain('Erase paint');
+  expect(red(await pixelAt(page, 0, 0, -50))).toBe(true);
+
+  // Fill faces (Alt+P): the face clicked, all of it.
+  await key('Alt+p');
+  const c = await onPage(page, 20, 20, -50);
+  await page.mouse.click(c.x, c.y);
+  expect(await steps(page)).toContain('Fill faces');
+  for (const [x, y] of [[-44, -44], [44, 44], [0, 0]]) expect(blue(await pixelAt(page, x, y, -50))).toBe(true);
+  await key('Control+z');
+  expect(red(await pixelAt(page, 0, 0, -50))).toBe(true);
+
+  // With the top face selected (seen from the corner), a stroke across the front and top paints only the top.
+  await key('Escape');
+  expect((await editor(page))!.paint).toBeNull();
+  await key('5');
+  await key('Tab');
+  await key('Alt+3');
+  const top = await onPage(page, 0, -50, 0);
+  await page.mouse.click(top.x, top.y);
+  await expect(bar).toContainText('Faces selected: 1');
+  await key('p');
+  await expect(bar).toContainText('Painting only the selected faces');
+  await drag([0, 10, -50], [0, -50, 0]);
+  expect(blue(await pixelAt(page, 0, -50, 0))).toBe(true);
+  expect(red(await pixelAt(page, 0, 10, -50))).toBe(true);
+  await expect(bar).toContainText('Painting only the selected faces');
+
+  // A bigger texture keeps the paint, scaled.
+  await key('Escape');
+  await key('Escape');
+  await key('p');
+  const before = (await paint())![0].painted;
+  await bar.getByRole('combobox', { name: 'Texture' }).selectOption('1024');
+  expect(await steps(page)).toContain('Texture size');
+  const after = (await paint())![0];
+  expect(after.size).toBe(1024);
+  expect(after.painted).toBeGreaterThan(before * 3);
+  expect(blue(await pixelAt(page, 0, -50, 0))).toBe(true);
+
+  // Saved and opened again: the same paint.
+  const file = tempFile('painted.pigm');
+  await app.evaluate(({ dialog }, f) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath: f })) as typeof dialog.showSaveDialog;
+  }, file);
+  await key('Escape');
+  await key('Control+Shift+s');
+  await expect.poll(() => existsSync(file)).toBe(true);
+  await page.evaluate((f) => window.__pigmentoTest!.openPath(f), file);
+  await expect.poll(() => page.evaluate(() => window.__pigmentoTest!.history().length)).toBe(0);
+  const pid = (await page.evaluate(() => window.__pigmentoTest!.anim())).pieces[0].id;
+  expect(await page.evaluate((p) => window.__pigmentoTest!.modelPaint(p), pid)).toEqual([after]);
 });

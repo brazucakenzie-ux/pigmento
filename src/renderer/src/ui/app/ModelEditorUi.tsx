@@ -104,34 +104,43 @@ export function ModelTab() {
             <ActionButton id="model.spin" />
           </RibbonGroup>
           <RibbonGroup label={t('group.modelLook')}>
-            <ActionButton id="model.mirror" />
-            <ActionButton id="model.ink" />
+            <div className="rb-stack">
+              <ActionButton id="model.mirror" variant="small" />
+              <ActionButton id="model.ink" variant="small" />
+            </div>
           </RibbonGroup>
         </>
       )}
       <RibbonGroup label={t('group.modelPaint')}>
-        <ActionButton id="model.paint" />
         <div className="rb-stack">
+          <ActionButton id="model.paint" variant="small" />
           <ActionButton id="model.erasePaint" variant="small" />
           <ActionButton id="model.fillFaces" variant="small" />
         </div>
       </RibbonGroup>
+      {/* Compact, so the tab fits with painting and polygon editing. */}
       <RibbonGroup label={t('group.modelGizmo')}>
-        <ActionButton id="model.move" />
-        <ActionButton id="model.turn" />
-        <ActionButton id="model.scale" />
+        <div className="rb-stack">
+          <ActionButton id="model.move" variant="small" />
+          <ActionButton id="model.turn" variant="small" />
+          <ActionButton id="model.scale" variant="small" />
+        </div>
         <div className="rb-stack rb-fields">
           <ActionButton id="model.snap" variant="small" />
           <GridField />
         </div>
       </RibbonGroup>
       <RibbonGroup label={t('group.modelView')}>
-        <ActionButton id="model.viewFront" />
-        <ActionButton id="model.viewSide" />
-        <ActionButton id="model.viewTop" />
-        <ActionButton id="model.viewPerspective" />
-        <ActionButton id="model.frame" />
-        <ActionButton id="timeline" />
+        <div className="rb-stack">
+          <ActionButton id="model.viewFront" variant="small" />
+          <ActionButton id="model.viewSide" variant="small" />
+          <ActionButton id="model.viewTop" variant="small" />
+        </div>
+        <div className="rb-stack">
+          <ActionButton id="model.viewPerspective" variant="small" />
+          <ActionButton id="model.frame" variant="small" />
+          <ActionButton id="timeline" variant="small" />
+        </div>
       </RibbonGroup>
     </>
   );
@@ -247,7 +256,7 @@ export function ModelEditorFields() {
     return (
       <>
         {textureSize !== null ? <TextureSizeField size={textureSize} /> : null}
-        <span className="opt-hint">{t(polygons?.mode === 'faces' && polygons.count > 0 ? 'model.paintFacesHint' : 'model.paintHint')}</span>
+        {polygons?.mode === 'faces' && polygons.count > 0 ? <span className="opt-hint">{t('model.paintFacesHint')}</span> : null}
       </>
     );
   if (polygons)

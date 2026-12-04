@@ -113,8 +113,8 @@ interface Seen {
 }
 
 /** Faces seen this close to edge-on take nothing; from this one on, all. */
-const EDGE_ON = Math.cos((85 * Math.PI) / 180);
-const FACING = Math.cos((70 * Math.PI) / 180);
+const EDGE_ON = Math.cos((88 * Math.PI) / 180);
+const FACING = Math.cos((75 * Math.PI) / 180);
 
 const unwrapped = new WeakMap<Mesh, { mesh: Mesh; texture: Surface }>();
 
