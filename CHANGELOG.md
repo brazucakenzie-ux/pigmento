@@ -2,6 +2,39 @@
 
 All notable changes to Pigmento. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.5.0] — 2026-12-04
+
+3D models: build them, paint them, animate them, and trade them with other apps.
+
+### Models
+- **Model…** (Animate tab) makes a model piece from a shape: box, wedge, pyramid, prism, cylinder, cone, sphere, torus or plane. It's shaded by the picture's light and animates like any piece: keyframes (tilt and turn show its sides), paths, trails and spin.
+- Models are drawn on the GPU with a depth buffer (parts that cut through each other show right), sorted with the other pieces, and drawn the same on the CPU for exports.
+- Projects with models save as `.pigm` version 6 (the [format](docs/project-format.md) is documented); pictures without them save as before.
+
+### The model editor
+- **Edit model** (or double-click a model) opens its own view over the picture: turn it with the right button, slide it with the middle one, zoom with the wheel; Front, Side, Top and Perspective (1, 3, 7, 5), and keys to turn and zoom it too (4, 6, 8, 2, + and −).
+- **Parts:** add them from the library, move, turn and scale them with a gizmo (W, E, R) or by numbers, snapping to the grid and to each other; duplicate, rename and delete them; colour them; mirror them across the model's middle; ink round the model.
+- **Outlines:** extrude an outline (with a bevel) or spin a half-outline, clicked out in the view or taken from a shape on a shapes layer, with its settings changeable later.
+- **Moving parts:** a part's own pivot, keyframes and Spin forever (a propeller), with rows under the model in the timeline.
+- **Polygon editing** (Tab): points, edges and faces (Alt+1, 2, 3); click, Shift, box, loop (Alt+click), select all and X-ray (Alt+Z); the gizmo, numbers and arrow keys move them. Extrude, inset, bevel, loop cut, knife, merge, split, fill, delete, flip and triangulate, each with a key, applied at once and adjustable after. **Mirror edits** works on both halves together. Faces can have colours of their own, and **Same colour** selects alike faces.
+
+### Painting models
+- **Paint**, **Erase paint** and **Fill faces** (P, Shift+P, Alt+P) paint on the model with any brush, colour 1 or 2, projected from the view onto the faces you see and across their edges; with faces selected, paint stays on them.
+- Each part has its own texture (256 to 4096 px), laid out automatically and kept, with its paint, through edits. Paint lies over the faces' colours.
+- **Flat texture** (U) splits the editor: the texture flat on the left, the model on the right, painting either one.
+
+### Other apps
+- **File → Import 3D model…** (or drop a file on the picture): glTF (`.glb`, `.gltf`) and OBJ (with `.mtl`), with their parts, which part sits on which, colours and pictures; flat triangles come back as polygons. 100 px a metre.
+- **File → Export model…**: `.glb`, or `.obj` with its `.mtl` and pictures. Exported glTF passes the Khronos glTF Validator, and opens in Pigmento again exactly as it was.
+
+### AI assistants (43 tools)
+- Added **`make_model`** and **`edit_model`**: parts from the library and from outlines, placing, colours, mirroring, face operations, painting and filling, each call one undo step.
+- `get_picture_image` shows a model on its own from any side; `open_file` imports a model and `export_image` exports one; `get_picture_info` lists a model's parts. Updated the [tool reference](docs/mcp.md).
+
+### Accessibility and speed
+- The editor, its panels and dialogs pass an automated WCAG 2.1 AA check in light, dark and high contrast, and everything in it works by keyboard, including choosing parts and faces (] and [).
+- The editor draws a 20,000-triangle model in about 5 ms; ten models at 1080p scrub in under 7 ms a frame and export a 240-frame MP4 in a few seconds.
+
 ## [1.4.2] — 2026-11-26
 
 On-demand MCP startup: Pigmento no longer pops open when an AI app starts.

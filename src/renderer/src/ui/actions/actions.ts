@@ -152,14 +152,21 @@ function togglePanel(id: 'history' | 'navigator' | 'layers'): void {
 }
 
 /** Grow/shrink the active tool's size by roughly 15% (at least 1 px), like Paint's [ and ]. */
-function stepSize(dir: 1 | -1): void {
-  const tool = engine.activeTool;
+function stepSize(dir: 1 | -1, tool = engine.activeTool): void {
   const spec = tool.options.find((o) => o.type === 'slider' && (o.key === 'size' || o.key === 'width'));
   if (!spec || spec.type !== 'slider') return;
   const cur = Number(engine.options(tool.id)[spec.key] ?? spec.default);
   const step = Math.max(1, Math.round(cur * 0.15));
   const next = Math.min(spec.max, Math.max(spec.min, cur + dir * step));
   engine.setToolOption(tool.id, spec.key, next);
+}
+
+/** ] and [ in the model editor: the brush's size while painting, otherwise the next or previous part (or element). */
+function stepInEditor(dir: 1 | -1): void {
+  const ed = engine.modelEditor;
+  const painting = ed?.paintTool === 'brush' || ed?.paintTool === 'eraser' ? toolRegistry.get(ed.paintTool) : undefined;
+  if (painting) stepSize(dir, painting);
+  else ed?.stepSelection(dir, false);
 }
 
 const base: Action[] = [
@@ -352,6 +359,16 @@ const base: Action[] = [
   { id: 'model.op.flip', labelKey: 'action.modelOp.flip', icon: 'flip-faces', group: 'model', shortcut: ['Shift+N'], run: () => void engine.modelEditor?.operate('flip'), enabled: polygonsOn },
   { id: 'model.op.triangulate', labelKey: 'action.modelOp.triangulate', icon: 'triangulate', group: 'model', shortcut: ['Ctrl+T'], run: () => void engine.modelEditor?.operate('triangulate'), enabled: polygonsOn },
   { id: 'model.sameColor', labelKey: 'action.modelSameColor', icon: 'fill', group: 'model', shortcut: ['Shift+G'], run: () => void engine.modelEditor?.selectSameColor(), enabled: (s) => s.modelEditor?.polygons?.mode === 'faces' && s.modelEditor.polygons.count > 0 },
+  { id: 'model.turnLeft', labelKey: 'action.modelTurnLeft', group: 'model', shortcut: ['4'], run: () => engine.modelEditor?.turnView((-15 * Math.PI) / 180, 0), enabled: editingModel },
+  { id: 'model.turnRight', labelKey: 'action.modelTurnRight', group: 'model', shortcut: ['6'], run: () => engine.modelEditor?.turnView((15 * Math.PI) / 180, 0), enabled: editingModel },
+  { id: 'model.turnUp', labelKey: 'action.modelTurnUp', group: 'model', shortcut: ['8'], run: () => engine.modelEditor?.turnView(0, (-15 * Math.PI) / 180), enabled: editingModel },
+  { id: 'model.turnDown', labelKey: 'action.modelTurnDown', group: 'model', shortcut: ['2'], run: () => engine.modelEditor?.turnView(0, (15 * Math.PI) / 180), enabled: editingModel },
+  { id: 'model.zoomIn', labelKey: 'action.zoomIn', icon: 'zoom-in', group: 'model', shortcut: ['Plus'], run: () => engine.modelEditor?.zoomView(1.25), enabled: editingModel },
+  { id: 'model.zoomOut', labelKey: 'action.zoomOut', icon: 'zoom-out', group: 'model', shortcut: ['Minus'], run: () => engine.modelEditor?.zoomView(0.8), enabled: editingModel },
+  { id: 'model.selectNext', labelKey: 'action.modelSelectNext', group: 'model', shortcut: [']'], run: () => stepInEditor(1), enabled: editingModel },
+  { id: 'model.selectPrevious', labelKey: 'action.modelSelectPrevious', group: 'model', shortcut: ['['], run: () => stepInEditor(-1), enabled: editingModel },
+  { id: 'model.addNext', labelKey: 'action.modelAddNext', group: 'model', shortcut: ['}'], run: () => engine.modelEditor?.stepSelection(1, true), enabled: editingModel },
+  { id: 'model.addPrevious', labelKey: 'action.modelAddPrevious', group: 'model', shortcut: ['{'], run: () => engine.modelEditor?.stepSelection(-1, true), enabled: editingModel },
   { id: 'model.viewFront', labelKey: 'action.modelViewFront', icon: 'view-front', group: 'model', shortcut: ['1'], run: () => engine.modelEditor?.setView('front'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'front' },
   { id: 'model.viewSide', labelKey: 'action.modelViewSide', icon: 'view-side', group: 'model', shortcut: ['3'], run: () => engine.modelEditor?.setView('side'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'side' },
   { id: 'model.viewTop', labelKey: 'action.modelViewTop', icon: 'view-top', group: 'model', shortcut: ['7'], run: () => engine.modelEditor?.setView('top'), enabled: editingModel, checked: (s) => s.modelEditor?.view === 'top' },

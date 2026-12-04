@@ -61,6 +61,18 @@ export interface ModelViewOptions {
 const triangles = new WeakMap<Mesh, [number, number, number][][]>();
 
 /** Each face of a mesh as triangles (corner positions in the face), worked out once per mesh. */
+const counts = new WeakMap<Mesh, number>();
+
+/** How many triangles a mesh's faces make, worked out once per mesh. */
+function triangleCount(m: Mesh): number {
+  let n = counts.get(m);
+  if (n === undefined) {
+    n = trianglesOf(m).reduce((s, t) => s + t.length, 0);
+    counts.set(m, n);
+  }
+  return n;
+}
+
 export function trianglesOf(m: Mesh): [number, number, number][][] {
   let t = triangles.get(m);
   if (!t) {
@@ -69,21 +81,6 @@ export function trianglesOf(m: Mesh): [number, number, number][][] {
   }
   return t;
 }
-
-const normalOf = (pts: readonly Vec3[]): Vec3 => {
-  let nx = 0;
-  let ny = 0;
-  let nz = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i];
-    const b = pts[(i + 1) % pts.length];
-    nx += (a[1] - b[1]) * (a[2] + b[2]);
-    ny += (a[2] - b[2]) * (a[0] + b[0]);
-    nz += (a[0] - b[0]) * (a[1] + b[1]);
-  }
-  const l = Math.hypot(nx, ny, nz) || 1;
-  return [nx / l, ny / l, nz / l];
-};
 
 const origins = new WeakMap<Model, Point>();
 
@@ -124,13 +121,18 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
   const ortho = opts.ortho === true;
   const near = ortho ? 0 : f * NEAR;
   const eye: Vec3 = [cx + px, cy + py, pz - f];
-  const tris: number[] = [];
-  const colors: number[] = [];
-  const triParts: number[] = [];
-  const triFaces: number[] = [];
-  const triTex: number[] = [];
-  const uvs: number[] = [];
-  const tones: number[] = [];
+  // Room for every triangle (those behind the camera are left out, so fewer may be used).
+  const instances = partInstances(model);
+  let room = 0;
+  for (const { part } of instances) room += triangleCount(part.mesh);
+  const tris = new Float32Array(room * 9);
+  const colors = new Uint8ClampedArray(room * 4);
+  const triParts = new Uint16Array(room);
+  const triFaces = new Uint32Array(room);
+  const triTex = new Int16Array(room);
+  const uvs = new Float32Array(room * 6);
+  const tones = new Float32Array(room);
+  let nt = 0;
   const textures: Surface[] = [];
   const ink: number[] = [];
   const inkColors: number[] = [];
@@ -150,19 +152,46 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
   };
   const own = model.look.outline ? { color: model.look.outlineColor, width: model.look.outlineWidth } : null;
   // A mirrored part's copy is its own triangles again, as part of the same part.
-  partInstances(model).forEach(({ part, index: partIndex, frame }) => {
+  instances.forEach(({ part, index: partIndex, frame }) => {
     // Without a light, only where the triangles are (hit tests): no colours, no ink.
     const inked = light === null ? null : (opts.inkFor?.(part) ?? own);
     const outline = inked !== null;
     const F = frameChain(base, frame);
-    const world = part.mesh.points.map((q) => frameApply(F, q[0], q[1], q[2]));
-    // On the canvas: the camera sees x and y shrunk by its distance (null behind the near plane);
-    // straight on, x and y as they are.
-    const screen = world.map((W) => {
-      if (ortho) return { x: W[0], y: W[1], z: W[2] + ORTHO_DEPTH };
-      const z = W[2] + f - pz;
-      return z > near ? { x: cx + (f * (W[0] - cx - px)) / z, y: cy + (f * (W[1] - cy - py)) / z, z } : null;
-    });
+    const pts = part.mesh.points;
+    const np = pts.length;
+    // Its points in 3D, and on the canvas: the camera sees x and y shrunk by their distance (not
+    // seen behind the near plane); straight on, x and y as they are.
+    const wx = new Float64Array(np);
+    const wy = new Float64Array(np);
+    const wz = new Float64Array(np);
+    const sx = new Float64Array(np);
+    const sy = new Float64Array(np);
+    const sz = new Float64Array(np);
+    const shows = new Uint8Array(np);
+    for (let i = 0; i < np; i++) {
+      const q = pts[i];
+      const X = F[0] * q[0] + F[1] * q[1] + F[2] * q[2] + F[3];
+      const Y = F[4] * q[0] + F[5] * q[1] + F[6] * q[2] + F[7];
+      const Z = F[8] * q[0] + F[9] * q[1] + F[10] * q[2] + F[11];
+      wx[i] = X;
+      wy[i] = Y;
+      wz[i] = Z;
+      if (ortho) {
+        sx[i] = X;
+        sy[i] = Y;
+        sz[i] = Z + ORTHO_DEPTH;
+        shows[i] = 1;
+      } else {
+        const z = Z + f - pz;
+        if (z > near) {
+          sx[i] = cx + (f * (X - cx - px)) / z;
+          sy[i] = cy + (f * (Y - cy - py)) / z;
+          sz[i] = z;
+          shows[i] = 1;
+        }
+      }
+    }
+    const screen = (i: number) => (shows[i] ? { x: sx[i], y: sy[i], z: sz[i] } : null);
     const faceTris = trianglesOf(part.mesh);
     // Its paint (a mirrored copy shows the same).
     let tex = -1;
@@ -172,45 +201,89 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
     }
     // Edges for ink: the faces on each side, their normals and whether they face the camera.
     const edges = new Map<string, { a: number; b: number; n: Vec3[]; facing: boolean[] }>();
-    part.mesh.faces.forEach((face, fi) => {
-      const pts = face.v.map((i) => world[i]);
-      const n = normalOf(pts);
-      const c: Vec3 = [0, 1, 2].map((k) => pts.reduce((s, q) => s + q[k], 0) / pts.length) as Vec3;
-      // Straight on, the camera looks along z from in front.
-      const facing = ortho ? n[2] < 0 : n[0] * (eye[0] - c[0]) + n[1] * (eye[1] - c[1]) + n[2] * (eye[2] - c[2]) > 0;
-      // The side the camera sees, lit as a sheet's front would be.
-      const seen: Vec3 = facing ? n : [-n[0], -n[1], -n[2]];
-      const tone = light ? shadeFor([-seen[0], -seen[1], -seen[2]], true, light, shade) : 1;
-      const col = opts.faceColor?.(part, fi) ?? face.color ?? part.color;
-      for (const [a, b, cc] of faceTris[fi]) {
-        const sa = screen[face.v[a]];
-        const sb = screen[face.v[b]];
-        const sc = screen[face.v[cc]];
-        if (!sa || !sb || !sc) continue;
-        tris.push(sa.x, sa.y, sa.z, sb.x, sb.y, sb.z, sc.x, sc.y, sc.z);
-        colors.push(col.r * tone, col.g * tone, col.b * tone, col.a);
-        triParts.push(partIndex);
-        triFaces.push(fi);
-        tones.push(tone);
-        const uv = tex >= 0 ? face.uv : null;
-        if (uv) uvs.push(uv[a][0], uv[a][1], uv[b][0], uv[b][1], uv[cc][0], uv[cc][1]);
-        else uvs.push(0, 0, 0, 0, 0, 0);
-        triTex.push(uv ? tex : -1);
-        take(sa.x, sa.y, sa.z);
-        take(sb.x, sb.y, sb.z);
-        take(sc.x, sc.y, sc.z);
+    const faces = part.mesh.faces;
+    for (let fi = 0; fi < faces.length; fi++) {
+      const face = faces[fi];
+      const v = face.v;
+      const k = v.length;
+      // Its normal (Newell's) and middle, in 3D.
+      let nx = 0;
+      let ny = 0;
+      let nz = 0;
+      let mx = 0;
+      let my = 0;
+      let mz = 0;
+      for (let j = 0; j < k; j++) {
+        const a = v[j];
+        const b = v[j + 1 === k ? 0 : j + 1];
+        nx += (wy[a] - wy[b]) * (wz[a] + wz[b]);
+        ny += (wz[a] - wz[b]) * (wx[a] + wx[b]);
+        nz += (wx[a] - wx[b]) * (wy[a] + wy[b]);
+        mx += wx[a];
+        my += wy[a];
+        mz += wz[a];
       }
-      if (!outline) return;
-      for (let k = 0; k < face.v.length; k++) {
-        const a = face.v[k];
-        const b = face.v[(k + 1) % face.v.length];
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      const n: Vec3 = [nx / nl, ny / nl, nz / nl];
+      // Straight on, the camera looks along z from in front.
+      const facing = ortho ? n[2] < 0 : n[0] * (eye[0] - mx / k) + n[1] * (eye[1] - my / k) + n[2] * (eye[2] - mz / k) > 0;
+      // The side the camera sees, lit as a sheet's front would be.
+      const tone = light ? shadeFor(facing ? [-n[0], -n[1], -n[2]] : n, true, light, shade) : 1;
+      const col = opts.faceColor?.(part, fi) ?? face.color ?? part.color;
+      const uv = tex >= 0 ? face.uv : null;
+      for (const [a, b, cc] of faceTris[fi]) {
+        const ia = v[a];
+        const ib = v[b];
+        const ic = v[cc];
+        if (!shows[ia] || !shows[ib] || !shows[ic]) continue;
+        const o = nt * 9;
+        tris[o] = sx[ia];
+        tris[o + 1] = sy[ia];
+        tris[o + 2] = sz[ia];
+        tris[o + 3] = sx[ib];
+        tris[o + 4] = sy[ib];
+        tris[o + 5] = sz[ib];
+        tris[o + 6] = sx[ic];
+        tris[o + 7] = sy[ic];
+        tris[o + 8] = sz[ic];
+        colors[nt * 4] = col.r * tone;
+        colors[nt * 4 + 1] = col.g * tone;
+        colors[nt * 4 + 2] = col.b * tone;
+        colors[nt * 4 + 3] = col.a;
+        triParts[nt] = partIndex;
+        triFaces[nt] = fi;
+        tones[nt] = tone;
+        if (uv) {
+          const u = nt * 6;
+          uvs[u] = uv[a][0];
+          uvs[u + 1] = uv[a][1];
+          uvs[u + 2] = uv[b][0];
+          uvs[u + 3] = uv[b][1];
+          uvs[u + 4] = uv[cc][0];
+          uvs[u + 5] = uv[cc][1];
+        }
+        triTex[nt] = uv ? tex : -1;
+        for (const i of [ia, ib, ic]) {
+          if (sx[i] < x0) x0 = sx[i];
+          if (sy[i] < y0) y0 = sy[i];
+          if (sx[i] > x1) x1 = sx[i];
+          if (sy[i] > y1) y1 = sy[i];
+          if (sz[i] < zMin) zMin = sz[i];
+          if (sz[i] > zMax) zMax = sz[i];
+        }
+        nt++;
+      }
+      if (!outline) continue;
+      for (let j = 0; j < k; j++) {
+        const a = v[j];
+        const b = v[(j + 1) % k];
         const key = a < b ? `${a} ${b}` : `${b} ${a}`;
         const e = edges.get(key) ?? { a, b, n: [], facing: [] };
         e.n.push(n);
         e.facing.push(facing);
         edges.set(key, e);
       }
-    });
+    }
     if (!inked) return;
     const half = inked.width / 2;
     const ic = inked.color;
@@ -220,8 +293,8 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
       const dot = e.n.length === 2 ? e.n[0][0] * e.n[1][0] + e.n[0][1] * e.n[1][1] + e.n[0][2] * e.n[1][2] : 1;
       const crease = e.n.length === 2 && Math.acos(Math.max(-1, Math.min(1, dot))) > CREASE && e.facing.some(Boolean);
       if (!open && !silhouette && !crease) continue;
-      const sa = screen[e.a];
-      const sb = screen[e.b];
+      const sa = screen(e.a);
+      const sb = screen(e.b);
       if (!sa || !sb) continue;
       const dx = sb.x - sa.x;
       const dy = sb.y - sa.y;
@@ -243,15 +316,15 @@ export function screenModelAt(model: Model, shade: number, base: Readonly<Frame>
       for (const c of q) take(c[0], c[1], c[2]);
     }
   });
-  const bounds = tris.length || ink.length ? { x: Math.floor(x0) - 1, y: Math.floor(y0) - 1, w: Math.ceil(x1) + 1 - (Math.floor(x0) - 1), h: Math.ceil(y1) + 1 - (Math.floor(y0) - 1) } : null;
+  const bounds = nt || ink.length ? { x: Math.floor(x0) - 1, y: Math.floor(y0) - 1, w: Math.ceil(x1) + 1 - (Math.floor(x0) - 1), h: Math.ceil(y1) + 1 - (Math.floor(y0) - 1) } : null;
   return {
-    tris: new Float32Array(tris),
-    colors: new Uint8ClampedArray(colors),
-    triParts: new Uint16Array(triParts),
-    triFaces: new Uint32Array(triFaces),
-    triTex: new Int16Array(triTex),
-    uvs: new Float32Array(uvs),
-    tones: new Float32Array(tones),
+    tris: tris.subarray(0, nt * 9),
+    colors: colors.subarray(0, nt * 4),
+    triParts: triParts.subarray(0, nt),
+    triFaces: triFaces.subarray(0, nt),
+    triTex: triTex.subarray(0, nt),
+    uvs: uvs.subarray(0, nt * 6),
+    tones: tones.subarray(0, nt),
     textures,
     ink: ink.length ? new Float32Array(ink) : null,
     inkColors: new Uint8ClampedArray(inkColors),

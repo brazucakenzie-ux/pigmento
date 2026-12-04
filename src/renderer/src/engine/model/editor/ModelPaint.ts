@@ -45,7 +45,10 @@ export interface PaintView {
   h: number;
 }
 
-/** Each texel's triangle of a mesh laid out on a texture `size` square (−1: none): its own, or the nearest's in the room round it. */
+/**
+ * Each texel's triangle of a mesh laid out on a texture `size` square (−1: none): its own, or in the
+ * room round the faces, the nearest one's (so it takes paint from where that face's edge is).
+ */
 interface Layout {
   size: number;
   owner: Int32Array;
@@ -60,6 +63,7 @@ function layoutOf(mesh: Mesh, size: number): Layout {
   if (hit && hit.size === size) return hit;
   const owner = new Int32Array(size * size).fill(-1);
   const inside = new Uint8Array(size * size);
+  const near = new Float32Array(size * size).fill(Infinity);
   const tris: Layout['tris'] = [];
   const pad = texturePad(size);
   const faceTris = trianglesOf(mesh);
@@ -68,14 +72,17 @@ function layoutOf(mesh: Mesh, size: number): Layout {
     if (!uv) return;
     for (const [a, b, c] of faceTris[face]) {
       const id = tris.push({ face, a, b, c }) - 1;
-      triangleTexels([uv[a][0] * size, uv[a][1] * size], [uv[b][0] * size, uv[b][1] * size], [uv[c][0] * size, uv[c][1] * size], size, pad, (x, y, _w0, _w1, _w2, inTri) => {
+      triangleTexels([uv[a][0] * size, uv[a][1] * size], [uv[b][0] * size, uv[b][1] * size], [uv[c][0] * size, uv[c][1] * size], size, pad, (x, y, _w0, _w1, _w2, inTri, d) => {
         const t = y * size + x;
         if (inTri) {
           if (!inside[t]) {
             owner[t] = id;
             inside[t] = 1;
           }
-        } else if (owner[t] < 0) owner[t] = id;
+        } else if (!inside[t] && d < near[t]) {
+          owner[t] = id;
+          near[t] = d;
+        }
       });
     }
   });
