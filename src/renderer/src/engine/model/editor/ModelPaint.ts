@@ -117,6 +117,8 @@ const EDGE_ON = Math.cos((88 * Math.PI) / 180);
 const FACING = Math.cos((75 * Math.PI) / 180);
 
 const unwrapped = new WeakMap<Mesh, { mesh: Mesh; texture: Surface }>();
+/** Painted parts with faces still to lay out (a model from elsewhere), laid out once each. */
+const laidOut = new WeakMap<Part, { mesh: Mesh; texture: Surface }>();
 
 /** A part laid out ready to paint (worked out once for a part never painted). */
 export function prepared(p: Part): { mesh: Mesh; texture: Surface } {
@@ -129,7 +131,12 @@ export function prepared(p: Part): { mesh: Mesh; texture: Surface } {
     }
     return u;
   }
-  return paintable({ mesh: p.mesh, texture: p.texture });
+  let l = laidOut.get(p);
+  if (!l) {
+    l = paintable({ mesh: p.mesh, texture: p.texture });
+    laidOut.set(p, l);
+  }
+  return l;
 }
 
 export interface ModelPainterOptions {
@@ -147,7 +154,8 @@ export interface ModelPainterOptions {
 export class ModelPainter {
   private readonly targets = new Map<string, Target>();
   private readonly seen: Seen[] = [];
-  private readonly depth: Float32Array;
+  /** How far what shows is at each view pixel; then the furthest of that round each pixel (see `spread`). */
+  private depth: Float32Array;
   /** The model with the copies being painted, at rest and as shown. */
   readonly working: Model;
   readonly shown: Model;
@@ -181,7 +189,10 @@ export class ModelPainter {
     const { w, h } = o.view;
     // Flat, nothing hides anything.
     this.depth = this.flat ? new Float32Array(0) : new Float32Array(w * h).fill(Infinity);
-    if (!this.flat) this.see(o.only);
+    if (!this.flat) {
+      this.see(o.only);
+      this.depth = spread(this.depth, w, h);
+    }
   }
 
   /** Where every part's triangles are on the view: the depth of what shows, and the painted parts' triangles. */
@@ -544,6 +555,27 @@ export class ModelPainter {
   cancel(): void {
     for (const T of this.targets.values()) T.work.abortEdit();
   }
+}
+
+/**
+ * The furthest depth round each pixel (3 × 3): a texel by a face's edge lands between pixels, some
+ * showing the face next to it (nearer there, if it's steeper), so it's tested against the furthest
+ * of them. Only within a pixel of where something stands in front can paint reach behind it.
+ */
+function spread(d: Float32Array, w: number, h: number): Float32Array {
+  const across = new Float32Array(d.length);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      across[i] = Math.max(d[i], x > 0 ? d[i - 1] : d[i], x + 1 < w ? d[i + 1] : d[i]);
+    }
+  const out = new Float32Array(d.length);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      out[i] = Math.max(across[i], y > 0 ? across[i - w] : across[i], y + 1 < h ? across[i + w] : across[i]);
+    }
+  return out;
 }
 
 function grow(r: Rect | null, x: number, y: number): Rect {

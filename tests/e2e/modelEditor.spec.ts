@@ -732,3 +732,34 @@ test('the texture flat: the view splits, painting either half shows on both, the
   expect((await editor(page))!.flat).toBe(false);
   expect(await page.evaluate(() => window.__pigmentoTest!.editorFlatPoint(0.5, 0.5))).toBeNull();
 });
+
+test('painting with an airbrush: held still, it keeps spraying, as on the picture', async () => {
+  const { page } = h;
+  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await editBox(page);
+  const bar = page.locator('.optionsbar');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('1');
+  await page.keyboard.press('p');
+  await bar.locator('.brush-pick').click();
+  const lib = page.getByRole('dialog', { name: 'Brushes' });
+  await lib.getByRole('searchbox', { name: 'Search brushes' }).fill('airbrush');
+  await lib.getByRole('listbox', { name: 'Brushes' }).getByRole('option', { name: 'Airbrush', exact: true }).click();
+  await expect(bar.locator('.brush-pick')).toContainText('Airbrush');
+  const blueness = async (x: number, y: number) => {
+    const c = await pixelAt(page, x, y, -50);
+    return c.b - c.r;
+  };
+  // A quick press, then a long one held still.
+  const quick = await onPage(page, -25, -25, -50);
+  await page.mouse.move(quick.x, quick.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  const held = await onPage(page, 25, 25, -50);
+  await page.mouse.move(held.x, held.y);
+  await page.mouse.down();
+  await page.waitForTimeout(1200);
+  await page.mouse.up();
+  expect((await steps(page)).filter((s) => s === 'Paint')).toHaveLength(2);
+  expect(await blueness(25, 25)).toBeGreaterThan((await blueness(-25, -25)) + 40);
+});

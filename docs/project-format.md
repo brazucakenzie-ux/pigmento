@@ -9,6 +9,7 @@ A `.pigm` file is a ZIP archive. It holds everything needed to reopen an image w
 | `selections/0001.png` … | One greyscale PNG per saved selection (white = selected, grey = partly selected) |
 | `assets/0001.png` … | Pictures used by image-filled shapes, one per picture |
 | `pieces/0001.png` … | Version 2: the pixels of each animated piece, at their own size (which may be bigger than the canvas) |
+| `pieces/0001-paint-1.png` … | Version 6: the paint on a 3D model's parts, one square PNG a texture |
 | `cels/0001.png` … | Version 2: frame-by-frame drawings, each cropped like a layer |
 | `thumbnail.png` | Optional preview of the flattened image (up to 256 px) |
 
@@ -353,7 +354,8 @@ Pigmento writes version 6 only when a piece is a 3D model; otherwise it writes t
   - **`points`**: x, y, z of each point in turn, in pixels (x right, y down, z away from the viewer).
   - **`faces`** (at most 50,000): each a list of 3 to 1,024 point numbers (from 0), going round anticlockwise as seen from outside (with y down). A face is flat; it's drawn as triangles.
   - **`faceColors`** (left out: none): one entry a face, `"#rrggbbaa"` or `null` for the part's `color`.
-  - **`faceUvs`** (left out: none): one entry a face, a `[u, v]` for each of its corners, or `null`.
+  - **`faceUvs`** (left out: none): one entry a face, a `[u, v]` for each of its corners, or `null`: where the corner is on the part's `texture`, 0 to 1 across and down from its top left.
+  - **`texture`** (left out: never painted): `{ "file": "pieces/0001-paint-1.png", "size": 512 }`, the part's paint, a square PNG `size` pixels across (256, 512, 1024, 2048 or 4096) in straight alpha, lying over its faces' colours where their `faceUvs` put them (faces without UVs show none). Parts sharing one texture name the same file. A missing file, or one of another size, is refused.
   - **`place`**: `position` in pixels; `rotation` in radians as tilt (round x), turn (round y) and spin (round z), applied spin first, then tilt, then turn; `scale` along x, y and z. A part turns and scales about its own origin.
   - **`parent`**: the id of the part it sits on and moves with, or `null`. A part whose parent is missing sits on the model, and parents that go round in a loop are cut where the loop closes.
   - **`mirror`** (left out: no): the part shows again, mirrored across the model's middle (x = 0), following every change to it. Its triangles count twice towards the limits.
@@ -364,7 +366,7 @@ Pigmento writes version 6 only when a piece is a 3D model; otherwise it writes t
   - **`shape`** (left out: none): the library shape (`box`, `wedge`, `pyramid`, `prism`, `cylinder`, `cone`, `sphere`, `torus` or `plane`) and settings that made its mesh, while it is still just that shape, so it can be made again with new settings. Settings out of range are brought into range; the mesh itself is always read from `points` and `faces`.
 - **`look`**: `outline` (ink round its edge and along creases sharper than 30° between its faces), its `outlineColor` and `outlineWidth` (0.5 to 50 pixels).
 
-A model is drawn opaque with a depth buffer, each face in its colour shaded by the picture's light as strongly as the piece's `shade`, both sides lit. Duplicate part ids get fresh ones (parents name the first). A file is refused when a face names a point its part doesn't have or uses one twice, when `points` aren't in threes, when `faceColors` or `faceUvs` don't have one entry a face, or a face's UVs one a corner, or when there are too many triangles: 50,000 a model and 200,000 in the picture together.
+A model is drawn opaque with a depth buffer, each face in its colour (with its part's paint over it) shaded by the picture's light as strongly as the piece's `shade`, both sides lit. Duplicate part ids get fresh ones (parents name the first). A file is refused when a face names a point its part doesn't have or uses one twice, when `points` aren't in threes, when `faceColors` or `faceUvs` don't have one entry a face, or a face's UVs one a corner, or when there are too many triangles: 50,000 a model and 200,000 in the picture together.
 
 ## Limits and safety
 - Width and height are at most 30,000 px each and 250 megapixels in total. Files may hold at most 2,000 layers, nested at most 64 deep, 200 saved selections and 256 pictures (each at most 4096 × 4096 px; bigger pictures are scaled down when chosen).

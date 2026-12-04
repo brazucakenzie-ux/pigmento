@@ -230,7 +230,7 @@ export class ModelEditor {
   /** Painting on: what with. */
   paintTool: ModelPaintTool | null = null;
   /** A stroke being painted. */
-  private painting: { painter: ModelPainter; id: number; tool: ModelPaintTool; flat: boolean } | null = null;
+  private painting: { painter: ModelPainter; id: number; tool: ModelPaintTool; flat: boolean; timer: number | null; moved: boolean } | null = null;
   /** The view split: the texture flat on the left, the model on the right. */
   flat = false;
   /** The whole view's width (the model's half is `w`). */
@@ -646,10 +646,32 @@ export class ModelEditor {
     }
     const brush = this.host.modelBrush(tool);
     if (!brush || !painter.hasTargets) return painter.cancel();
-    this.painting = { painter, id, tool, flat: false };
+    this.painting = { painter, id, tool, flat: false, timer: null, moved: false };
+    this.holdSpray(brush);
     this.preview = painter.shown;
     painter.begin(this.sample(sp, pen), brush, color, tool === 'eraser' ? 'erase' : 'over');
     this.changed();
+  }
+
+  /** An airbrush held still keeps spraying (at most every 30 ms), as on the picture. */
+  private holdSpray(brush: ModelBrush): void {
+    const p = this.painting;
+    if (!p || !brush.settings.airbrush || typeof window === 'undefined') return;
+    p.timer = window.setInterval(() => {
+      if (this.painting !== p) return;
+      if (p.moved) {
+        p.moved = false;
+        return;
+      }
+      p.painter.hold();
+      this.changed();
+    }, 30);
+  }
+
+  /** The stroke is over: no more spraying. */
+  private stopSpray(): void {
+    const p = this.painting;
+    if (p?.timer != null && typeof window !== 'undefined') window.clearInterval(p.timer);
   }
 
   private sample(sp: Point, pen: { pressure: number; tilt: number } | undefined): StrokeSample {
@@ -1071,7 +1093,8 @@ export class ModelEditor {
     }
     const brush = this.host.modelBrush(tool);
     if (!brush) return painter.cancel();
-    this.painting = { painter, id, tool, flat: true };
+    this.painting = { painter, id, tool, flat: true, timer: null, moved: false };
+    this.holdSpray(brush);
     this.preview = painter.shown;
     painter.begin(this.sample(sp, mods.pen), brush, color, tool === 'eraser' ? 'erase' : 'over');
     this.changed();
@@ -1172,6 +1195,7 @@ export class ModelEditor {
     if (this.paintTool) this.pointer = sp;
     const painting = this.painting;
     if (painting && painting.id === id) {
+      painting.moved = true;
       painting.painter.to(this.sample(painting.flat ? sp : this.local(sp), mods.pen));
       this.changed();
       return;
@@ -1235,6 +1259,7 @@ export class ModelEditor {
   pointerUp(sp: Point, id: number): void {
     const painting = this.painting;
     if (painting && painting.id === id) {
+      this.stopSpray();
       this.painting = null;
       this.endPaint(painting.painter, painting.tool === 'eraser' ? 'history.modelErasePaint' : 'history.modelPaint');
       return;
@@ -1305,6 +1330,7 @@ export class ModelEditor {
       return true;
     }
     if (this.painting) {
+      this.stopSpray();
       this.painting.painter.cancel();
       this.painting = null;
       this.preview = null;
