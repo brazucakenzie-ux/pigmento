@@ -9,13 +9,14 @@ import { IMAGE_HANDLERS } from './assistantImage';
 import { LAYER_HANDLERS } from './assistantLayers';
 import { PAINT_HANDLERS } from './assistantPaint';
 import { PICTURE_HANDLERS } from './assistantPictures';
+import { MODEL_HANDLERS } from './assistantModels';
 
 /**
  * This window's side of AI assistants (see main/mcp): it carries out the tool calls main sends it,
  * on its own picture, and answers each one with what it did or why it couldn't.
  */
 
-const HANDLERS: Record<string, Handler> = { ...LOOK_HANDLERS, ...PICTURE_HANDLERS, ...LAYER_HANDLERS, ...PAINT_HANDLERS, ...IMAGE_HANDLERS, ...ANIM_HANDLERS };
+const HANDLERS: Record<string, Handler> = { ...LOOK_HANDLERS, ...PICTURE_HANDLERS, ...LAYER_HANDLERS, ...PAINT_HANDLERS, ...IMAGE_HANDLERS, ...ANIM_HANDLERS, ...MODEL_HANDLERS };
 
 /** "Ask each time": the user says whether the assistant may go ahead (in Pigmento's own dialog). */
 function askUser(call: AssistantCall): Promise<AssistantResult> {

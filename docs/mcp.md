@@ -2,7 +2,7 @@
 
 <!-- Made from the tools themselves (src/main/mcp): run `npm run mcp-docs` after changing one. -->
 
-Pigmento offers 41 tools and 3 resources to AI assistants over the Model Context Protocol. The [user guide](user-guide.md#ai-assistants) says how to connect one and how to choose what assistants may do.
+Pigmento offers 43 tools and 3 resources to AI assistants over the Model Context Protocol. The [user guide](user-guide.md#ai-assistants) says how to connect one and how to choose what assistants may do.
 
 - Positions and sizes are in picture pixels, from the top-left corner. Animation frames are numbered from 1, as in the timeline.
 - Colours are `#rrggbb` or `#rrggbbaa`. Layers, pieces and shapes are named by the ids `get_picture_info` gives.
@@ -26,7 +26,7 @@ Permission: Look at pictures. Only reads.
 
 ### `get_picture_image` (Picture image)
 
-The picture as a PNG, to see it and check your work: all of it, one layer, a region, or another animation frame. Big pictures are scaled down to fit maxSize (the answer says the scale); the paper is behind the picture, and a single layer is see-through.
+The picture as a PNG, to see it and check your work: all of it, one layer, a region, or another animation frame. Big pictures are scaled down to fit maxSize (the answer says the scale); the paper is behind the picture, and a single layer is see-through. Or a 3D model piece on its own, from any side (model and view), to check it as you build it.
 
 Permission: Look at pictures. Only reads.
 
@@ -36,6 +36,8 @@ Permission: Look at pictures. Only reads.
 | `region` (optional) | { x, y, width, height } | Just this part of the picture, in picture pixels from the top-left corner. Leave it out for all of it. Its fields: `x` (whole number); `y` (whole number); `width` (whole number); `height` (whole number). |
 | `frame` (optional) | whole number | The animation frame (numbered from 1, as in the timeline). Leave it out for the frame shown. |
 | `maxSize` (optional) | whole number 16 to 2048 | The longest side of the image in pixels, up to 2048 (1024 if left out). Pictures are never scaled up. |
+| `model` (optional) | string | A 3D model piece (an id from get_picture_info): just it, at rest, from view, on a clear background. |
+| `view` (optional) | `front`, `back`, `left`, `right`, `top`, `bottom`, `perspective` | model: the side it’s seen from (perspective if left out: from the front, above and to the left). |
 
 ### `list_available` (List available)
 
@@ -72,7 +74,7 @@ Permission: New, close and switch pictures.
 
 ### `open_file` (Open file)
 
-Open a picture file (.pigm (keeps layers, animation and everything else), .png, .jpg, .webp, .bmp or .gif, and other images Pigmento reads), in this window or a new one (see where).
+Open a picture file (.pigm (keeps layers, animation and everything else), .png, .jpg, .webp, .bmp or .gif, and other images Pigmento reads), in this window or a new one (see where). A 3D model (.glb, .gltf or .obj) is added to the picture in this window as a model piece instead, with its parts, colours and pictures.
 
 Permission: Open, save and export files.
 
@@ -96,7 +98,7 @@ Permission: Open, save and export files.
 
 ### `export_image` (Export image)
 
-Export a copy of the picture (or one layer) as .png, .jpg, .webp, .bmp or .gif, at a scale. The picture, its file and whether it is saved don’t change.
+Export a copy of the picture (or one layer) as .png, .jpg, .webp, .bmp or .gif, at a scale. The picture, its file and whether it is saved don’t change. Or a 3D model piece (model) as .glb, or .obj with its .mtl and pictures beside it, at rest.
 
 Permission: Open, save and export files.
 
@@ -108,6 +110,7 @@ Permission: Open, save and export files.
 | `transparent` (optional) | boolean | Leave the paper out (for .png, .webp and .gif). False if left out. |
 | `quality` (optional) | whole number 1 to 100 | JPEG and WebP quality, 1 to 100 (Pigmento’s export setting if left out). |
 | `overwrite` (optional) | boolean | Replace the file if it’s already there (otherwise you’re told it is). |
+| `model` (optional) | string | A 3D model piece (an id from get_picture_info) to export as .glb or .obj, instead of the picture. |
 
 ### `close_window` (Close window)
 
@@ -206,7 +209,7 @@ Permission: Draw and edit.
 | `y` (optional) | number | rectangle and ellipse: top edge; wand: the point. |
 | `width` (optional) | number | rectangle and ellipse. |
 | `height` (optional) | number | rectangle and ellipse. |
-| `points` (optional) | list of { x, y } | polygon: its corners, in order. |
+| `points` (optional) | list of { x, y } | polygon: its corners, in order. Each one’s fields: `x` (number); `y` (number). |
 | `color` (optional) | string | color: the colour to select, #rrggbb. |
 | `tolerance` (optional) | number 0 to 100 | wand and color: how different a colour may be, 0 to 100 (25 for the wand and 20 for colour range if left out). |
 | `contiguous` (optional) | boolean | wand: only the connected area (true if left out). |
@@ -266,7 +269,7 @@ Permission: Draw and edit.
 
 | Argument | Type | Description |
 |---|---|---|
-| `points` | list of { x, y, pressure } | The stroke’s path; one point makes a dot. Points far apart are joined by straight lines. |
+| `points` | list of { x, y, pressure } | The stroke’s path; one point makes a dot. Points far apart are joined by straight lines. Each one’s fields: `x` (number); `y` (number); `pressure` (number 0 to 1: Pen pressure, 0 to 1 (1 if left out).). |
 | `brush` (optional) | string | The brush (round if left out). |
 | `size` (optional) | number 1 to 400 | Brush size in pixels (8 if left out). |
 | `opacity` (optional) | number 0 to 1 | 0 to 1 (1 if left out). |
@@ -319,7 +322,7 @@ Permission: Draw and edit.
 
 | Argument | Type | Description |
 |---|---|---|
-| `points` | list of { x, y, in, out } | The path’s points, in order, each with optional in and out handles. |
+| `points` | list of { x, y, in, out } | The path’s points, in order, each with optional in and out handles. Each one’s fields: `x` (number); `y` (number); `in` ({ x, y }: Handle towards the point before.); `out` ({ x, y }: Handle towards the point after.). |
 | `closed` (optional) | boolean | Join the last point back to the first (false if left out). |
 | `fill` (optional) | string | Fill colour, #rrggbb or #rrggbbaa, or none. Left out with outline also left out: an outline in the primary colour. |
 | `outline` (optional) | string | Outline colour, #rrggbb or #rrggbbaa, or none. |
@@ -595,6 +598,34 @@ Permission: Open, save and export files.
 | `transparent` (optional) | boolean | GIF: leave the paper out. |
 | `quality` (optional) | `low`, `medium`, `high` | MP4: smaller, or sharper (high if left out). |
 | `overwrite` (optional) | boolean | Replace the file if it’s already there. |
+
+## 3D models
+
+### `make_model` (Make model)
+
+Make a 3D model piece from a library shape, on the active pixels layer (or a new one). It is drawn shaded by the picture’s light and animates like any piece (set_keyframe; tilt and turn show its sides). Build on it with edit_model; see it from any side with get_picture_image (model).
+
+Permission: Draw and edit.
+
+| Argument | Type | Description |
+|---|---|---|
+| `shape` | `box`, `wedge`, `pyramid`, `prism`, `cylinder`, `cone`, `sphere`, `torus`, `plane` | A shape from the library: box, wedge, pyramid, prism, cylinder or cone (upright, along y), sphere, torus (lying flat) or plane (flat, facing up). |
+| `params` (optional) | object | Its sizes in pixels (width across x, height along y, depth along z) and, for some shapes, sides (3–32), rings (sphere, 2–16) or tubeSides (torus, 3–16). Others keep their defaults. |
+| `color` (optional) | string | Its colour (a light clay if left out). |
+| `name` (optional) | string | Its name. |
+| `x` (optional) | number | Where its middle is on the picture, in pixels (the middle if left out). |
+| `y` (optional) | number | Where its middle is, down. |
+
+### `edit_model` (Edit model)
+
+Change a 3D model piece, as in its editor, in one undo step: add parts (library shapes, or outlines extruded or spun), place, colour, mirror, parent and delete them, work on their faces (extrude, inset, bevel, delete, flip, triangulate, colour), paint on them with a brush from a side, fill faces, and set the ink. The changes are made in order. Positions are model pixels: x right, y down, z away from the viewer; rotations in degrees. The answer lists the parts (ids, names, faces).
+
+Permission: Draw and edit.
+
+| Argument | Type | Description |
+|---|---|---|
+| `model` | string | The model piece (an id from get_picture_info). |
+| `changes` | list of { do, part, name, shape, params, color, position, rotation, scale, parent, mirror, pivot, spin, kind, plane, outline, depth, bevel, sides, angle, axis, faces, op, amount, view, stroke, size, brush, erase, textureSize, ink, inkColor, inkWidth } | What to do, in order. Each one’s fields: `do` (`add_part`, `add_profile`, `set_part`, `delete_part`, `faces`, `paint`, `fill`, `look`: add_part: a library shape as a new part. add_profile: an outline extruded or spun into a part. set_part: change a part. delete_part. faces: an operation on some faces of a part. paint: a brush stroke on the model, as seen from a side. fill: paint whole faces in one colour. look: the model’s ink outline.); `part` (string: The part (an id or name from the last answer, or get_picture_info). Needed by set_part, delete_part, faces and fill; paint paints every part if left out.); `name` (string: add_part, add_profile, set_part: its name.); `shape` (`box`, `wedge`, `pyramid`, `prism`, `cylinder`, `cone`, `sphere`, `torus`, `plane`: A shape from the library: box, wedge, pyramid, prism, cylinder or cone (upright, along y), sphere, torus (lying flat) or plane (flat, facing up).); `params` (object: Its sizes in pixels (width across x, height along y, depth along z) and, for some shapes, sides (3–32), rings (sphere, 2–16) or tubeSides (torus, 3–16). Others keep their defaults.); `color` (string: add_part, add_profile, set_part: its colour. faces (op color), paint, fill: the colour to use.); `position` (list of values: Where the part is in the model, in pixels: x right, y down, z away from the viewer.); `rotation` (list of values: Degrees: tilt (its top going back), turn (its right side going back), spin (clockwise as seen from the front).); `scale` (number or list of values: Its size, times its own (a number, or x, y and z).); `parent` (string or null: The part it sits on and moves with (null: the model).); `mirror` (boolean: Shown again mirrored across the model’s middle (x = 0), as wings are.); `pivot` (list of values: set_part: the point of its own it turns about.); `spin` (list of values: set_part: turning on and on, in turns a second round its own z (spin), x (tilt) and y (turn).); `kind` (`extrude`, `spin`: add_profile: extrude the outline (as thick as depth) or spin it round an axis (a half-outline).); `plane` (`front`, `side`, `top`: add_profile: the view the outline is drawn in: front (u = x, v = y), side (u = z, v = y) or top (u = x, v = z).); `outline` (list of list of values: add_profile: its corners in order, [u, v] in pixels about the part’s origin (a half-outline to one side of the axis, for spin).); `depth` (number: add_profile (extrude): its thickness in pixels.); `bevel` (number from 0: add_profile (extrude): how much its edges are bevelled, in pixels.); `sides` (whole number 3 to 64: add_profile (spin): how many sides round.); `angle` (number 1 to 360: add_profile (spin): how far round, in degrees (360 if left out).); `axis` (`vertical`, `horizontal`: add_profile (spin): the axis it spins round, through the part’s origin.); `faces` (`"all"` or `front`, `back`, `left`, `right`, `top`, `bottom` or list of whole number from 0: Which faces: all, those facing a way in the model (front faces the viewer, top faces up, right is +x), or face numbers.); `op` (`extrude`, `inset`, `bevel`, `delete`, `flip`, `triangulate`, `color`: faces: pull the faces out (extrude, by amount), make them smaller inside themselves (inset), bevel their edges, delete them, flip them, cut them into triangles, or colour them.); `amount` (number: faces: how far (extrude, pixels), how much (inset, bevel, pixels).); `view` (`front`, `back`, `left`, `right`, `top`, `bottom`, `perspective`: paint: the side it’s painted from (perspective: from the front, above and to the left).); `stroke` (list of list of values: paint: points the brush goes through, in the model (on its surface, as seen from view), in pixels.); `size` (number up to 2000: paint: the brush’s size, in the model’s pixels (8 if left out).); `brush` (string: paint: a brush (an id from list_available brushes; round if left out).); `erase` (boolean: paint: take paint off instead.); `textureSize` (`256` or `512` or `1024` or `2048` or `4096`: set_part: its texture’s size in texels (finer paint for bigger).); `ink` (boolean: look: ink round the model’s edges and along its creases.); `inkColor` (string: look: the ink’s colour.); `inkWidth` (number 0.5 to 50: look: the ink’s width, in pixels.). |
 
 ## Resources
 

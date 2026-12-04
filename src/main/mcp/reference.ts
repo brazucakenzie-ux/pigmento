@@ -14,6 +14,7 @@ const SECTIONS: readonly { title: string; tools: readonly string[] }[] = [
   { title: 'Painting', tools: ['set_colors', 'fill', 'brush_stroke', 'draw_line', 'draw_shape', 'draw_path', 'add_text'] },
   { title: 'The image, effects, actions and settings', tools: ['resize_image', 'crop', 'canvas_size', 'set_picture_properties', 'rotate_flip', 'apply_effect', 'run_action', 'change_settings'] },
   { title: 'Animation', tools: ['make_piece', 'set_keyframe', 'set_piece', 'set_trail', 'set_trim', 'set_animation', 'edit_drawing', 'export_animation'] },
+  { title: '3D models', tools: ['make_model', 'edit_model'] },
 ];
 
 const KIND: Record<AssistantKind, string> = {
@@ -64,7 +65,9 @@ function toolSection(t: ToolDef): string {
   if (props.length) {
     lines.push('', '| Argument | Type | Description |', '|---|---|---|');
     for (const [name, p] of props) {
-      const sub = p.type === 'object' && p.properties ? ` Its fields: ${Object.entries(p.properties).map(([k, v]) => `\`${k}\` (${typeOf(v)}${v.description ? `: ${v.description}` : ''})`).join('; ')}.` : '';
+      // An object's fields, or (a list of objects) each one's.
+      const fields = p.type === 'object' ? p.properties : p.type === 'array' && p.items?.type === 'object' ? p.items.properties : undefined;
+      const sub = fields ? ` ${p.type === 'array' ? 'Each one’s' : 'Its'} fields: ${Object.entries(fields).map(([k, v]) => `\`${k}\` (${typeOf(v)}${v.description ? `: ${v.description}` : ''})`).join('; ')}.` : '';
       lines.push(`| \`${name}\`${required.has(name) ? '' : ' (optional)'} | ${cell(typeOf(p))} | ${cell((p.description ?? '') + sub)} |`);
     }
   }

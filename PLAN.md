@@ -777,7 +777,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
 **Stop 9E — Other apps and AI assistants**
 - [x] 9.22 Import glTF (`.glb`, `.gltf`) and OBJ (with `.mtl`): parts from its objects, with their colours and textures. Models over the limits are refused, saying why (+ unit tests with fixtures, e2e)
 - [x] 9.23 Export a model as glTF (`.glb`) or OBJ, with its parts, colours and textures; an exported model imports back unchanged (+ unit tests, e2e)
-- [ ] 9.24 AI assistants: making and editing models, seeing them from any side, and the tool reference updated (+ e2e):
+- [x] 9.24 AI assistants: making and editing models, seeing them from any side, and the tool reference updated (+ e2e):
   - parts from the library and from profiles
   - placing, colours and polygon operations
   - painting
