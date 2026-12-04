@@ -1,6 +1,6 @@
 import type { CustomBrushFile } from './brushFormat';
 import type { CustomShapeFile } from './shapeFormat';
-import type { AssetKind, OpenedAsset } from './assets';
+import type { AssetKind, OpenedAsset, OpenedModel } from './assets';
 import type { FileFormat } from './formats';
 import type { Settings } from './settings';
 
@@ -45,6 +45,10 @@ export const IPC = {
   patternsSave: 'patterns:save',
   patternsRemove: 'patterns:remove',
   assetOpen: 'asset:open',
+  modelOpen: 'model:open',
+  modelDropped: 'model:dropped',
+  modelSaveDialog: 'model:save-dialog',
+  modelWrite: 'model:write',
   assetSave: 'asset:save',
   shapesList: 'shapes:list',
   shapesSave: 'shapes:save',
@@ -207,6 +211,14 @@ export interface PigmentoApi {
     chooseFolder(): Promise<string | null>;
     /** Resolve and grant a file dropped from Explorer; returns null if not openable. */
     pathForDroppedFile(file: File): Promise<string | null>;
+    /** Pick and read a 3D model (.glb, .gltf, .obj) with the files beside it it names; null if cancelled. */
+    openModel(): Promise<OpenedModel | null>;
+    /** Read a 3D model dropped from Explorer with the files beside it it names; null if it isn't one. */
+    readDroppedModel(file: File): Promise<OpenedModel | null>;
+    /** Choose where to export a model (.glb or .obj); null if cancelled. */
+    chooseModelSave(defaultName: string): Promise<{ path: string; format: 'glb' | 'obj' } | null>;
+    /** Write an exported model to the path just chosen, with its .mtl and pictures (by name) beside it. */
+    writeModel(path: string, main: Uint8Array, side: Record<string, Uint8Array>): Promise<void>;
   };
   clipboard: {
     readImage(): Promise<Uint8Array | null>;

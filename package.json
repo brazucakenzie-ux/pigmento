@@ -45,6 +45,7 @@
     "fflate": "^0.8.3",
     "gifenc": "^1.0.3",
     "globals": "^17.14.0",
+    "gltf-validator": "^2.0.0-dev.3.10",
     "lucide-react": "^1.69.0",
     "prettier": "^3.9.10",
     "react": "^19.3.1",

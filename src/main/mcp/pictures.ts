@@ -3,7 +3,9 @@ import { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import { formatFromPath } from '@shared/formats';
 import type { AssistantResult } from '@shared/ipc';
-import { grantPath } from '../files';
+import { existsSync } from 'node:fs';
+import { atomicWrite, grantPath } from '../files';
+import { isModelPath, readModelFiles } from '../models';
 import { checkPath, samePath } from './paths';
 import type { ToolContext, ToolDef } from './types';
 
@@ -98,13 +100,18 @@ export const PICTURE_TOOLS: readonly ToolDef[] = [
   {
     name: 'open_file',
     title: 'Open file',
-    description: `Open a picture file (${SAVE_FORMATS}, and other images Pigmento reads), in this window or a new one (see where).`,
+    description: `Open a picture file (${SAVE_FORMATS}, and other images Pigmento reads), in this window or a new one (see where). A 3D model (.glb, .gltf or .obj) is added to the picture in this window as a model piece instead, with its parts, colours and pictures.`,
     kind: 'files',
     input: { path: PATH('file'), where: WHERE, unsaved: UNSAVED },
     readOnly: false,
     destructive: true,
     main: async (ctx, args) => {
       const p = await checkPath(args.path, { folder: ctx.settings.folder, mustExist: true, overwrite: true });
+      if (isModelPath(p)) {
+        // Into this picture: an edit, with the files it names beside it.
+        await ctx.permit('edit');
+        return ctx.call(ctx.win, 'import_model', { ...(await readModelFiles(p)) });
+      }
       await ctx.permit('pictures');
       const win = await placeFor(ctx, args, 'open a file here');
       grantPath(p);
@@ -124,7 +131,7 @@ export const PICTURE_TOOLS: readonly ToolDef[] = [
   {
     name: 'export_image',
     title: 'Export image',
-    description: `Export a copy of the picture (or one layer) as ${EXPORT_FORMATS}, at a scale. The picture, its file and whether it is saved don’t change.`,
+    description: `Export a copy of the picture (or one layer) as ${EXPORT_FORMATS}, at a scale. The picture, its file and whether it is saved don’t change. Or a 3D model piece (model) as .glb, or .obj with its .mtl and pictures beside it, at rest.`,
     kind: 'files',
     input: {
       path: PATH('image'),
@@ -133,11 +140,13 @@ export const PICTURE_TOOLS: readonly ToolDef[] = [
       transparent: z.boolean().optional().describe('Leave the paper out (for .png, .webp and .gif). False if left out.'),
       quality: QUALITY,
       overwrite: OVERWRITE,
+      model: z.string().optional().describe('A 3D model piece (an id from get_picture_info) to export as .glb or .obj, instead of the picture.'),
     },
     readOnly: false,
     destructive: true,
     main: async (ctx, args) => {
       const p = await checkPath(args.path, { folder: ctx.settings.folder, mustExist: false, overwrite: args.overwrite === true });
+      if (/.(glb|obj)$/i.test(p) || args.model !== undefined) return exportModel(ctx, args, p);
       const format = formatFromPath(p);
       if (!format || format === 'pigm') throw new Error(`Pigmento exports ${EXPORT_FORMATS} files (save_file saves .pigm).`);
       grantPath(p);
@@ -174,3 +183,20 @@ export const PICTURE_TOOLS: readonly ToolDef[] = [
     },
   },
 ];
+
+/** A model piece written as .glb, or .obj with its .mtl and pictures beside it (none replaced without overwrite). */
+async function exportModel(ctx: ToolContext, args: Record<string, unknown>, p: string): Promise<AssistantResult> {
+  const ext = path.extname(p).slice(1).toLowerCase();
+  if (ext !== 'glb' && ext !== 'obj') throw new Error('A model is exported as .glb, or .obj (with its .mtl and pictures beside it).');
+  const r = await ctx.call(ctx.win, 'export_model', { model: args.model, format: ext, base: path.basename(p, path.extname(p)) });
+  const d = r.data as { main: Uint8Array; side: Record<string, Uint8Array>; piece: string; name: string };
+  const side = Object.entries(d.side ?? {});
+  for (const [n] of side) {
+    if (!/^[^\\/:*?"<>|]+\.(mtl|png)$/i.test(n) || n.startsWith('.')) throw new Error('Pigmento made a file name it can’t use.');
+    if (args.overwrite !== true && existsSync(path.join(path.dirname(p), n))) throw new Error(`${n} is already there beside it: say overwrite to replace it.`);
+  }
+  for (const [n, bytes] of side) await atomicWrite(path.join(path.dirname(p), n), bytes);
+  await atomicWrite(p, d.main);
+  const also = side.length ? ` (with ${side.map(([n]) => n).join(', ')} beside it)` : '';
+  return { text: `Exported the model “${d.name}” to ${p}${also}.`, data: { path: p, model: d.piece, files: [path.basename(p), ...side.map(([n]) => n)] } };
+}

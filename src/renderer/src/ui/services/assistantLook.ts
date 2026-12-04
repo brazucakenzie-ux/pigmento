@@ -1,3 +1,4 @@
+import { modelImage, modelPartsInfo } from './assistantModels';
 import type { AssistantResult } from '@shared/ipc';
 import { brushRegistry } from '@engine/brush/BrushRegistry';
 import { toHex8 } from '@engine/core/color';
@@ -92,6 +93,7 @@ function pictureInfo(): AssistantResult {
           facesItsWay: full?.face.on ?? false,
           spins: p.spinKeys.length > 0,
           trails: full?.trails.map((t) => t.id) ?? [],
+          ...(full?.model ? { parts: modelPartsInfo(full.model) } : {}),
         };
       }),
       camera: { ...engine.doc.camera },
@@ -118,7 +120,7 @@ function regionOf(v: unknown): Rect {
 }
 
 /** The PNG of a canvas, in base 64. */
-async function pngBase64(canvas: OffscreenCanvas): Promise<string> {
+export async function pngBase64(canvas: OffscreenCanvas): Promise<string> {
   const blob = await canvas.convertToBlob({ type: 'image/png' });
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -131,6 +133,7 @@ async function pngBase64(canvas: OffscreenCanvas): Promise<string> {
 
 /** The picture (or a layer, a region or a frame of it) as a PNG, scaled down to fit maxSize. */
 async function pictureImage(args: Record<string, unknown>): Promise<AssistantResult> {
+  if (args.model !== undefined) return modelImage(args.model, args.view, int(args.maxSize) ?? 512);
   const doc = engine.doc;
   const length = doc.timeline.length;
   const layerId = typeof args.layer === 'string' ? args.layer : null;

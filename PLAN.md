@@ -681,6 +681,12 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - **Texture size** (agreed: "512 px"): 512 px for a new part, changeable per part from 256 to 4096.
   - **The flat texture** (agreed: "Split the editor's view"): the texture lies flat on the left and the model is on the right. Painting works on either, and both show it live.
   - **Fill** (agreed: "Fill whole faces"): a click paints the whole face under it with colour 1 (or all the selected faces).
+- **Other apps and AI assistants** (agreed for 9E on 2026-12-04: "Yes, as proposed"):
+  - File > Import 3D model… (and dropping a file on the canvas) adds a `.glb`, `.gltf` or `.obj` (with its `.mtl`) to the picture as a model piece. Its meshes become parts with their colours, its textures become their paint, and flat triangles are merged back into polygons.
+  - Export model… writes a model piece as `.glb` or as `.obj` with `.mtl`, as it rests (no animation).
+  - **Size** (agreed: "1 px = 1 cm, fit if extreme"): 100 px a metre both ways, so an exported model imports back the same; only a model that would come out tiny or bigger than the picture is scaled to fit.
+  - **AI tools** (agreed: "Two new tools"): `make_model` and `edit_model` (parts, placing, colours, polygon operations, painting); seeing a model from any side goes into `get_picture_image`, importing into `open_file` and exporting into `export_image`, making 43 tools.
+  - **Validator** (agreed: "Yes, test-only"): the Khronos glTF Validator (npm `gltf-validator`) checks exported files in the tests, as a dev dependency never bundled.
 - **AI assistants** (proposed for 9E): tools to make and edit models, kept few. Since 1.4.1, assistants have 41 tools, already one over Cursor's long-documented 40.
 - **Left out of 1.5.0** (proposed):
   - Bones and skinning (characters that bend), smooth (subdivision) surfaces and sculpting, and cutting one part with another (booleans).
@@ -769,14 +775,21 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - The Model tab's groups are more compact (small buttons for Make, Look, Operations, Gizmo and View) so the tab fits at the usual window size with the Paint group, whether editing parts or polygons.
 
 **Stop 9E — Other apps and AI assistants**
-- [ ] 9.22 Import glTF (`.glb`, `.gltf`) and OBJ (with `.mtl`): parts from its objects, with their colours and textures. Models over the limits are refused, saying why (+ unit tests with fixtures, e2e)
-- [ ] 9.23 Export a model as glTF (`.glb`) or OBJ, with its parts, colours and textures; an exported model imports back unchanged (+ unit tests, e2e)
-- [ ] 9.24 AI assistants: making and editing models, seeing them from any side, and the tool reference updated (+ e2e):
+- [x] 9.22 Import glTF (`.glb`, `.gltf`) and OBJ (with `.mtl`): parts from its objects, with their colours and textures. Models over the limits are refused, saying why (+ unit tests with fixtures, e2e)
+- [x] 9.23 Export a model as glTF (`.glb`) or OBJ, with its parts, colours and textures; an exported model imports back unchanged (+ unit tests, e2e)
+- [x] 9.24 AI assistants: making and editing models, seeing them from any side, and the tool reference updated (+ e2e):
   - parts from the library and from profiles
   - placing, colours and polygon operations
   - painting
   - import and export
-- [ ] 9.25 E2e: a model made in Blender imports with its parts and colours; a Pigmento plane exports and passes the Khronos glTF validator; an MCP client builds a simple spaceship; `npm run check` green; report
+- [x] 9.25 E2e: a model made in Blender imports with its parts and colours; a Pigmento plane exports and passes the Khronos glTF validator; an MCP client builds a simple spaceship; `npm run check` green; report
+- Stop 9E notes: lint, type-check, 827 unit tests and 209 e2e tests pass (21 opt-in skipped). The story test imports a house made in Blender 5.2 (its body, a roof with a chimney sitting on it, and a sign with a picture) with its parts and colours; builds a plane in the model editor (a spun body, a mirrored wing, a painted stripe) and exports it as .glb, which the Khronos glTF Validator passes, and as .obj with its .mtl and picture; and has an MCP client build a spaceship (bevelled nose, inset and pulled-out engine, mirrored wings, a dark cockpit, ink) and check it from above.
+  - Import: each glTF node with a mesh is a part, sitting on the nearest node above it with a mesh (nodes between are taken into its place); an OBJ's objects (or groups) are parts, each placed at the middle of its box. Materials' base colours are linear in glTF and taken as linear in OBJ (as Blender writes Kd), so the same model comes in the same colours either way. A part's paint is its most used material's picture, on the smallest square texture that holds it.
+  - Points at one place are made one; then neighbouring triangles in one plane, with the same colour and UVs that carry on across their edge, are merged into a polygon when their outline is one loop (holes stay triangles). Every flat region becomes one polygon, so a grid of squares from another app comes back as one face.
+  - The main process reads a model with the files it names beside it: only buffers, materials and pictures, from its own folder (a path pointing elsewhere is looked for there by its name), and at most 64 files and 256 MB.
+  - Export: glTF nodes carry each part's position, turn and scale; a pivot is taken into its mesh (and given back from `extras` on import, as are colours, paint, mirrors and ink). Mirrored parts' copies are written as nodes of their own for other apps and left out when Pigmento reads the file. OBJ is written in the model's space (no parts on parts), so it comes back with the same shapes, colours and pictures but each part on its own.
+  - AI assistants: `edit_model` makes all its changes in order as one undo step, or none if one fails (saying which and what there is). Faces are picked by the way they face in the model (within 45°), all, or by number; painting goes through model points as seen from a side, as a person painting in the editor would.
+  - Files Pigmento writes for a model's export are chosen by the Save dialog, with its .mtl and pictures named after it beside it.
 
 **Stop 9F — Polish and release**
 - [ ] 9.26 Accessibility: axe audit of the editor, its panels and dialogs in light, dark and high contrast, and every editor action by keyboard, including selecting and moving by numbers and arrow keys (+ e2e)

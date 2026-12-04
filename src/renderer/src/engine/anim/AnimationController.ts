@@ -1262,13 +1262,13 @@ export class AnimationController {
    * little so it shows in 3D: one undo step. Null (and says why) when it's too big or there's
    * no room for another piece.
    */
-  addModel(model: Model, layerId: string, at: Point, label: I18nKey = 'history.addModel'): Piece | null {
+  addModel(model: Model, layerId: string, at: Point, label: I18nKey = 'history.addModel', name?: string): Piece | null {
     if (!this.modelFits(model, null)) return null;
     const { w, h, pivot } = modelSheet(model);
     if (!this.canAdd() || !this.fits(w, h)) return null;
     const home = { x: Math.round(at.x - pivot.x), y: Math.round(at.y - pivot.y), w, h };
     const n = this.doc.pieces.filter((p) => p.model).length + 1;
-    const piece = makePiece(newPieceId(), this.namer(n, 'model'), layerId, new Surface(w, h), home, this.frame);
+    const piece = makePiece(newPieceId(), name?.trim() || this.namer(n, 'model'), layerId, new Surface(w, h), home, this.frame);
     piece.model = model;
     piece.pivot = pivot;
     piece.shade = MODEL_SHADE;

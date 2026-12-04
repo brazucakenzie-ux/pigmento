@@ -57,6 +57,7 @@ function FileMenu() {
         <ActionMenuItem id="newWindow" close={close} />
         <ActionMenuItem id="open" close={close} label={t('file.open')} />
         <ActionMenuItem id="importSvg" close={close} />
+        <ActionMenuItem id="importModel" close={close} />
         <ActionMenuItem id="placeImage" close={close} />
         <SubMenu label={t('file.recent')} icon="history">
           {(closeAll) => (
@@ -91,6 +92,7 @@ function FileMenu() {
         <ActionMenuItem id="export" close={close} />
         <ActionMenuItem id="exportAnimation" close={close} />
         <ActionMenuItem id="exportSvg" close={close} />
+        <ActionMenuItem id="exportModel" close={close} />
         <MenuSeparator />
         <ActionMenuItem id="print" close={close} label={t('file.print')} />
         <SubMenu label={t('file.wallpaper')} icon="wallpaper">

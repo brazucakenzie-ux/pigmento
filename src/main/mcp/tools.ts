@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { ANIM_TOOLS } from './anim';
+import { MODEL_TOOLS } from './model';
 import { IMAGE_TOOLS, LAYER_TOOLS, PAINT_TOOLS } from './edit';
 import { PICTURE_TOOLS } from './pictures';
 import { WINDOW_ARG, type ToolDef } from './types';
@@ -50,7 +51,7 @@ export const TOOLS: readonly ToolDef[] = [
     name: 'get_picture_image',
     title: 'Picture image',
     description:
-      'The picture as a PNG, to see it and check your work: all of it, one layer, a region, or another animation frame. Big pictures are scaled down to fit maxSize (the answer says the scale); the paper is behind the picture, and a single layer is see-through.',
+      'The picture as a PNG, to see it and check your work: all of it, one layer, a region, or another animation frame. Big pictures are scaled down to fit maxSize (the answer says the scale); the paper is behind the picture, and a single layer is see-through. Or a 3D model piece on its own, from any side (model and view), to check it as you build it.',
     kind: 'look',
     input: {
       layer: z.string().optional().describe('Just this layer or group (an id from get_picture_info), shown even if it is hidden. Leave it out for the whole picture.'),
@@ -60,6 +61,8 @@ export const TOOLS: readonly ToolDef[] = [
         .describe('Just this part of the picture, in picture pixels from the top-left corner. Leave it out for all of it.'),
       frame: z.number().int().positive().optional().describe('The animation frame (numbered from 1, as in the timeline). Leave it out for the frame shown.'),
       maxSize: z.number().int().min(16).max(MAX_IMAGE_SIZE).optional().describe(`The longest side of the image in pixels, up to ${MAX_IMAGE_SIZE} (1024 if left out). Pictures are never scaled up.`),
+      model: z.string().optional().describe('A 3D model piece (an id from get_picture_info): just it, at rest, from view, on a clear background.'),
+      view: z.enum(['front', 'back', 'left', 'right', 'top', 'bottom', 'perspective']).optional().describe('model: the side it’s seen from (perspective if left out: from the front, above and to the left).'),
     },
     readOnly: true,
   },
@@ -77,6 +80,7 @@ export const TOOLS: readonly ToolDef[] = [
   ...PAINT_TOOLS,
   ...IMAGE_TOOLS,
   ...ANIM_TOOLS,
+  ...MODEL_TOOLS,
 ];
 
 

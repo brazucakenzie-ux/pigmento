@@ -1725,7 +1725,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
   }
 
   /** Add a 3D model as a piece in the middle of the picture, on the active pixels layer (or a new one): one undo step. Its id, or null. */
-  addModel(model: Model): string | null {
+  addModel(model: Model, name?: string): string | null {
     this.commitLive(true);
     const active = this.doc.activeLayer;
     if (active.kind === 'raster' && active.locked) {
@@ -1734,7 +1734,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     }
     return this.history.group('history.addModel', () => {
       const layerId = active.kind === 'raster' ? active.id : this.layers.add();
-      return this.anim.addModel(model, layerId, { x: this.doc.width / 2, y: this.doc.height / 2 })?.id ?? null;
+      return this.anim.addModel(model, layerId, { x: this.doc.width / 2, y: this.doc.height / 2 }, 'history.addModel', name)?.id ?? null;
     });
   }
 

@@ -1,4 +1,5 @@
 import { exportSvgFile, importSvgFile } from '../services/svg';
+import { exportModelFile, importModelFile } from '../services/models';
 import { exportShapePack, hasCustomShapes, importShapePack } from '../services/shapes';
 import { brushTarget, duplicateBrush, exportBrushPack, hasCustomBrushes, importBrushPack, isCustomBrush } from '../services/brushes';
 import type { Settings, ThemeMode } from '@shared/settings';
@@ -479,6 +480,8 @@ const base: Action[] = [
     enabled: (s) => s.selection.bounds !== null,
   },
   { id: 'importSvg', labelKey: 'action.importSvg', icon: 'open', group: 'file', run: () => void importSvgFile() },
+  { id: 'importModel', labelKey: 'action.importModel', icon: 'box', group: 'file', run: () => void importModelFile() },
+  { id: 'exportModel', labelKey: 'action.exportModel', icon: 'export', group: 'file', run: () => void exportModelFile(), enabled: (s) => s.modelEditor !== null || s.animation.pieces.some((p) => p.id === s.animation.selectedId && p.model) },
   { id: 'exportSvg', labelKey: 'action.exportSvg', icon: 'export', group: 'file', run: () => void exportSvgFile() },
   { id: 'importShapePack', labelKey: 'action.importShapePack', icon: 'open', group: 'file', run: () => void importShapePack() },
   // Enabled once My shapes has something in it (the library counter changes with it).

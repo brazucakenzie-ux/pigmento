@@ -434,6 +434,21 @@ export function installTestHook(): void {
       const d = c.getContext('2d')!.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data;
       return { r: d[0], g: d[1], b: d[2], a: d[3] };
     },
+    /** A model piece's parts: names, the part each sits on, face counts by sides, colours, texture sizes and painted texels. */
+    modelParts: (id: string) => {
+      const m = engine.anim.piece(id)?.model;
+      if (!m) return null;
+      return m.parts.map((p) => {
+        const sides: Record<number, number> = {};
+        for (const f of p.mesh.faces) sides[f.v.length] = (sides[f.v.length] ?? 0) + 1;
+        let painted = 0;
+        if (p.texture) {
+          const d = p.texture.toRGBA();
+          for (let i = 3; i < d.length; i += 4) if (d[i] > 0) painted++;
+        }
+        return { name: p.name, parent: m.parts.find((q) => q.id === p.parent)?.name ?? null, faces: p.mesh.faces.length, sides, color: { ...p.color }, texture: p.texture?.width ?? null, painted, mirror: p.mirror === true };
+      });
+    },
     /** A model piece's parts' paint: each texture's size and how many of its texels have paint (null: never painted). */
     modelPaint: (id: string) =>
       engine.anim.piece(id)?.model?.parts.map((p) => {
