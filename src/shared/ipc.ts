@@ -1,6 +1,6 @@
 import type { CustomBrushFile } from './brushFormat';
 import type { CustomShapeFile } from './shapeFormat';
-import type { AssetKind, OpenedAsset } from './assets';
+import type { AssetKind, OpenedAsset, OpenedModel } from './assets';
 import type { FileFormat } from './formats';
 import type { Settings } from './settings';
 
@@ -45,6 +45,8 @@ export const IPC = {
   patternsSave: 'patterns:save',
   patternsRemove: 'patterns:remove',
   assetOpen: 'asset:open',
+  modelOpen: 'model:open',
+  modelDropped: 'model:dropped',
   assetSave: 'asset:save',
   shapesList: 'shapes:list',
   shapesSave: 'shapes:save',
@@ -207,6 +209,10 @@ export interface PigmentoApi {
     chooseFolder(): Promise<string | null>;
     /** Resolve and grant a file dropped from Explorer; returns null if not openable. */
     pathForDroppedFile(file: File): Promise<string | null>;
+    /** Pick and read a 3D model (.glb, .gltf, .obj) with the files beside it it names; null if cancelled. */
+    openModel(): Promise<OpenedModel | null>;
+    /** Read a 3D model dropped from Explorer with the files beside it it names; null if it isn't one. */
+    readDroppedModel(file: File): Promise<OpenedModel | null>;
   };
   clipboard: {
     readImage(): Promise<Uint8Array | null>;

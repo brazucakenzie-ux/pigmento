@@ -21,6 +21,11 @@ const api: PigmentoApi = {
       if (!p) return null;
       return ipcRenderer.invoke(IPC.grantDropped, p);
     },
+    openModel: () => ipcRenderer.invoke(IPC.modelOpen),
+    readDroppedModel: async (file) => {
+      const p = webUtils.getPathForFile(file);
+      return p ? ipcRenderer.invoke(IPC.modelDropped, p) : null;
+    },
   },
   clipboard: {
     readImage: () => ipcRenderer.invoke(IPC.clipboardRead),

@@ -681,6 +681,12 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - **Texture size** (agreed: "512 px"): 512 px for a new part, changeable per part from 256 to 4096.
   - **The flat texture** (agreed: "Split the editor's view"): the texture lies flat on the left and the model is on the right. Painting works on either, and both show it live.
   - **Fill** (agreed: "Fill whole faces"): a click paints the whole face under it with colour 1 (or all the selected faces).
+- **Other apps and AI assistants** (agreed for 9E on 2026-12-04: "Yes, as proposed"):
+  - File > Import 3D model… (and dropping a file on the canvas) adds a `.glb`, `.gltf` or `.obj` (with its `.mtl`) to the picture as a model piece. Its meshes become parts with their colours, its textures become their paint, and flat triangles are merged back into polygons.
+  - Export model… writes a model piece as `.glb` or as `.obj` with `.mtl`, as it rests (no animation).
+  - **Size** (agreed: "1 px = 1 cm, fit if extreme"): 100 px a metre both ways, so an exported model imports back the same; only a model that would come out tiny or bigger than the picture is scaled to fit.
+  - **AI tools** (agreed: "Two new tools"): `make_model` and `edit_model` (parts, placing, colours, polygon operations, painting); seeing a model from any side goes into `get_picture_image`, importing into `open_file` and exporting into `export_image`, making 43 tools.
+  - **Validator** (agreed: "Yes, test-only"): the Khronos glTF Validator (npm `gltf-validator`) checks exported files in the tests, as a dev dependency never bundled.
 - **AI assistants** (proposed for 9E): tools to make and edit models, kept few. Since 1.4.1, assistants have 41 tools, already one over Cursor's long-documented 40.
 - **Left out of 1.5.0** (proposed):
   - Bones and skinning (characters that bend), smooth (subdivision) surfaces and sculpting, and cutting one part with another (booleans).
@@ -769,7 +775,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - The Model tab's groups are more compact (small buttons for Make, Look, Operations, Gizmo and View) so the tab fits at the usual window size with the Paint group, whether editing parts or polygons.
 
 **Stop 9E — Other apps and AI assistants**
-- [ ] 9.22 Import glTF (`.glb`, `.gltf`) and OBJ (with `.mtl`): parts from its objects, with their colours and textures. Models over the limits are refused, saying why (+ unit tests with fixtures, e2e)
+- [x] 9.22 Import glTF (`.glb`, `.gltf`) and OBJ (with `.mtl`): parts from its objects, with their colours and textures. Models over the limits are refused, saying why (+ unit tests with fixtures, e2e)
 - [ ] 9.23 Export a model as glTF (`.glb`) or OBJ, with its parts, colours and textures; an exported model imports back unchanged (+ unit tests, e2e)
 - [ ] 9.24 AI assistants: making and editing models, seeing them from any side, and the tool reference updated (+ e2e):
   - parts from the library and from profiles

@@ -1,3 +1,4 @@
+import { importDroppedModel, MODEL_FILE } from '../services/models';
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { t } from '../../i18n';
 import { engine } from '../state/engine';
@@ -284,7 +285,8 @@ export function CanvasArea() {
           e.preventDefault();
           setDropping(false);
           const f = e.dataTransfer.files[0];
-          if (f) void openDroppedFile(f);
+          if (f && MODEL_FILE.test(f.name)) void importDroppedModel(f);
+          else if (f) void openDroppedFile(f);
         }}
       >
         <TextEditor />

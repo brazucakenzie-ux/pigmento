@@ -27,3 +27,8 @@ export interface OpenedAsset {
   name: string;
   bytes: Uint8Array;
 }
+
+/** A 3D model file and the files it names beside it (buffers, materials, pictures), by the names it gives them. */
+export interface OpenedModel extends OpenedAsset {
+  files: Record<string, Uint8Array>;
+}

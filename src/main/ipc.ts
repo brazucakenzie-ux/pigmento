@@ -32,7 +32,8 @@ import { listPatterns, MAX_PATTERN_BYTES, removePattern, savePattern } from './p
 import { listShapes, removeShape, saveShape } from './shapes';
 import { listBrushes, removeBrush, saveBrush } from './brushes';
 import { isActing } from './mcp/acting';
-import { ASSET_KINDS, isAssetKind, type OpenedAsset } from '@shared/assets';
+import { ASSET_KINDS, isAssetKind, type OpenedAsset, type OpenedModel } from '@shared/assets';
+import { isModelPath, MODEL_EXTENSIONS, readModelFiles } from './models';
 import {
   TOP_BAR_HEIGHT,
   allowCloseAndClose,
@@ -150,6 +151,27 @@ export function registerIpc(): void {
     const buf = await fs.readFile(p);
     updateSettings({ export: { ...getSettings().export, lastFolder: path.dirname(p) } });
     return { name: path.basename(p), bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) };
+  });
+
+  // 3D models: picked or dropped, read with the files beside them they name.
+  ipcMain.handle(IPC.modelOpen, async (e): Promise<OpenedModel | null> => {
+    if (isActing(e.sender)) return null;
+    const res = await dialog.showOpenDialog(senderWindow(e), {
+      title: tm('dialog.import.title'),
+      properties: ['openFile'],
+      defaultPath: getSettings().export.lastFolder,
+      filters: [{ name: tm('filter.model3d'), extensions: [...MODEL_EXTENSIONS] }],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const p = res.filePaths[0];
+    if (!isModelPath(p)) throw new Error('Unsupported file type');
+    updateSettings({ export: { ...getSettings().export, lastFolder: path.dirname(p) } });
+    return readModelFiles(p);
+  });
+
+  ipcMain.handle(IPC.modelDropped, async (_e, rawPath: unknown): Promise<OpenedModel | null> => {
+    const p = validatePathArg(rawPath);
+    return isModelPath(p) ? readModelFiles(p) : null;
   });
 
   ipcMain.handle(IPC.assetSave, async (e, kind: unknown, name: unknown, data: unknown): Promise<string | null> => {

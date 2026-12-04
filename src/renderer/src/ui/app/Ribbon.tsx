@@ -57,6 +57,7 @@ function FileMenu() {
         <ActionMenuItem id="newWindow" close={close} />
         <ActionMenuItem id="open" close={close} label={t('file.open')} />
         <ActionMenuItem id="importSvg" close={close} />
+        <ActionMenuItem id="importModel" close={close} />
         <ActionMenuItem id="placeImage" close={close} />
         <SubMenu label={t('file.recent')} icon="history">
           {(closeAll) => (
