@@ -38,15 +38,17 @@ export function bakedTexture(part: Part): { data: Uint8ClampedArray; size: numbe
   const size = t.width;
   const data = new Uint8ClampedArray(size * size * 4);
   const inside = new Uint8Array(size * size);
+  const near = new Float32Array(size * size).fill(Infinity);
   const pad = texturePad(size);
   for (const f of part.mesh.faces) {
     if (!f.uv) continue;
     const c = f.color ?? part.color;
     for (const [a, b, d] of triangulateFace(part.mesh.points, f)) {
-      triangleTexels([f.uv[a][0] * size, f.uv[a][1] * size], [f.uv[b][0] * size, f.uv[b][1] * size], [f.uv[d][0] * size, f.uv[d][1] * size], size, pad, (x, y, _w0, _w1, _w2, inTri) => {
+      triangleTexels([f.uv[a][0] * size, f.uv[a][1] * size], [f.uv[b][0] * size, f.uv[b][1] * size], [f.uv[d][0] * size, f.uv[d][1] * size], size, pad, (x, y, _w0, _w1, _w2, inTri, d) => {
         const i = y * size + x;
-        if (inside[i] || (!inTri && data[i * 4 + 3])) return;
+        if (inside[i] || (!inTri && d >= near[i])) return;
         if (inTri) inside[i] = 1;
+        else near[i] = d;
         data.set([c.r, c.g, c.b, 255], i * 4);
       });
     }

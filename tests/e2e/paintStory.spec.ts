@@ -21,15 +21,16 @@ test.afterEach(async () => {
 });
 
 const FRAMES = 24;
-type Stat = { black: number; white: number; red: number; box: { x0: number; y0: number; x1: number; y1: number } | null };
+type Stat = { black: number; white: number; red: number; box: { x0: number; y0: number; x1: number; y1: number } | null; pieces: number };
 
-/** Each frame's black (the 7), white (the stripe) and red (the body) pixels, every pixel, with the black ones' box. */
+/** Each frame's black (the 7), white (the stripe) and red (the body) pixels, every pixel, with the black ones' box and how many pieces they make (bits of 20 pixels or more, touching counting as one). */
 async function frameStats(page: Page, gif: string | null): Promise<{ app: Stat[]; gif: Stat[] | null }> {
   return page.evaluate(
     async ([b64, frames]) => {
       const t = window.__pigmentoTest!;
       const statOf = (d: Uint8ClampedArray, w: number, hh: number) => {
-        const s = { black: 0, white: 0, red: 0, box: null as { x0: number; y0: number; x1: number; y1: number } | null };
+        const s = { black: 0, white: 0, red: 0, box: null as { x0: number; y0: number; x1: number; y1: number } | null, pieces: 0 };
+        const isBlack = new Uint8Array(w * hh);
         for (let y = 0; y < hh; y++)
           for (let x = 0; x < w; x++) {
             const i = (y * w + x) * 4;
@@ -37,6 +38,7 @@ async function frameStats(page: Page, gif: string | null): Promise<{ app: Stat[]
             // Black paint stays grey however it's lit; the body's shadowed faces stay red.
             if (Math.max(r, g, b) < 60 && Math.max(r, g, b) - Math.min(r, g, b) < 16) {
               s.black++;
+              isBlack[y * w + x] = 1;
               s.box = s.box ? { x0: Math.min(s.box.x0, x), y0: Math.min(s.box.y0, y), x1: Math.max(s.box.x1, x), y1: Math.max(s.box.y1, y) } : { x0: x, y0: y, x1: x, y1: y };
             } else if (Math.min(r, g, b) > 200 && y > 0 && x > 0) {
               // White paper is white too: only white with the body's red near it (left and right).
@@ -46,6 +48,32 @@ async function frameStats(page: Page, gif: string | null): Promise<{ app: Stat[]
               if (redNear(l) || redNear(rr)) s.white++;
             } else if (r > 70 && r - Math.max(g, b) >= 40) s.red++;
           }
+        // The black pixels' pieces (eight neighbours touching).
+        const seen = new Uint8Array(w * hh);
+        for (let start = 0; start < w * hh; start++) {
+          if (!isBlack[start] || seen[start]) continue;
+          let size = 0;
+          const stack = [start];
+          seen[start] = 1;
+          while (stack.length) {
+            const p = stack.pop()!;
+            size++;
+            const px = p % w;
+            const py = (p - px) / w;
+            for (let dy = -1; dy <= 1; dy++)
+              for (let dx = -1; dx <= 1; dx++) {
+                const qx = px + dx;
+                const qy = py + dy;
+                if (qx < 0 || qy < 0 || qx >= w || qy >= hh) continue;
+                const q = qy * w + qx;
+                if (isBlack[q] && !seen[q]) {
+                  seen[q] = 1;
+                  stack.push(q);
+                }
+              }
+          }
+          if (size >= 20) s.pieces++;
+        }
         return s;
       };
       const app = [];
@@ -154,8 +182,9 @@ test('a plane’s body painted: a 7 and a stripe on one side, the stripe on the 
   await key('Delete');
   await expect(parts.getByRole('button')).toHaveText(['Spun part', 'Extrusion']);
 
-  // From the right, the body filling the view and its texture finer (1024 px): a black 7 above the
-  // wing and a white stripe (right button) below it, along the body.
+  // From the right, the body filling the view and its texture finer (1024 px): a black 7 ahead of
+  // the wing (clear of it: painting doesn't reach what the wing hides) and a white stripe (right
+  // button) below, along the body.
   await parts.getByRole('button', { name: 'Spun part' }).click();
   await key('3');
   await key('f');
@@ -165,7 +194,7 @@ test('a plane’s body painted: a 7 and a stripe on one side, the stripe on the 
   const size = bar.getByRole('textbox', { name: 'Size' });
   await size.fill('8');
   await size.press('Enter');
-  await stroke([onBody(1, -24, -40), onBody(1, -24, -5), onBody(1, 6, -26)]);
+  await stroke([onBody(1, -18, -104), onBody(1, -18, -72), onBody(1, 8, -88)]);
   await size.fill('10');
   await size.press('Enter');
   await stroke([onBody(1, 17, -100), onBody(1, 17, -20), onBody(1, 17, 70)], 'right');
@@ -204,6 +233,8 @@ test('a plane’s body painted: a 7 and a stripe on one side, the stripe on the 
   const last = before[FRAMES - 1];
   // Its right side first: the 7 (a mark of some size) and the stripe; its left side last: the stripe only.
   expect(first.black).toBeGreaterThan(150);
+  // The 7 in one piece (nothing hid part of it, and its strokes run on across the faces' edges).
+  expect(first.pieces).toBe(1);
   expect(first.box!.x1 - first.box!.x0).toBeGreaterThan(25);
   expect(first.box!.y1 - first.box!.y0).toBeGreaterThan(20);
   expect(first.white).toBeGreaterThan(300);

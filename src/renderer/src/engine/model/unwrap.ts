@@ -393,7 +393,7 @@ export function triangleTexels(
   c: UV,
   size: number,
   pad: number,
-  fn: (x: number, y: number, w0: number, w1: number, w2: number, inside: boolean) => void,
+  fn: (x: number, y: number, w0: number, w1: number, w2: number, inside: boolean, distance: number) => void,
 ): void {
   const d = area2(a, b, c);
   if (Math.abs(d) < 1e-12) return;
@@ -410,7 +410,7 @@ export function triangleTexels(
       const w1 = area2(c, a, [px, py]) / d;
       const w2 = 1 - w0 - w1;
       if (w0 >= -1e-9 && w1 >= -1e-9 && w2 >= -1e-9) {
-        fn(x, y, w0, w1, w2, true);
+        fn(x, y, w0, w1, w2, true, 0);
         continue;
       }
       if (pad <= 0) continue;
@@ -432,7 +432,7 @@ export function triangleTexels(
           bw[(k + 1) % 3] = t;
         }
       }
-      if (best <= pad) fn(x, y, bw[0], bw[1], bw[2], false);
+      if (best <= pad) fn(x, y, bw[0], bw[1], bw[2], false, best);
     }
   }
 }
@@ -473,8 +473,9 @@ export function movePaint(from: Mesh, to: Mesh, texture: Surface, size: number):
   const old = texture.width;
   const sample = sampler(texture.toRGBA(), old);
   const out = new Uint8ClampedArray(size * size * 4);
-  // 2: a face's own texel; 1: room round a face, taken by the first face to reach it.
+  // 2: a face's own texel; 1: room round a face, taken by the nearest face (how near, in near).
   const got = new Uint8Array(size * size);
+  const near = new Float32Array(size * size).fill(Infinity);
   const pad = texturePad(size);
   const c = new Float64Array(4);
   to.faces.forEach((f, i) => {
@@ -484,10 +485,11 @@ export function movePaint(from: Mesh, to: Mesh, texture: Surface, size: number):
       const A: UV = [f.uv[i0][0] * size, f.uv[i0][1] * size];
       const B: UV = [f.uv[i1][0] * size, f.uv[i1][1] * size];
       const C: UV = [f.uv[i2][0] * size, f.uv[i2][1] * size];
-      triangleTexels(A, B, C, size, pad, (x, y, w0, w1, w2, inside) => {
+      triangleTexels(A, B, C, size, pad, (x, y, w0, w1, w2, inside, d) => {
         const t = y * size + x;
-        if (got[t] === 2 || (!inside && got[t] === 1)) return;
+        if (got[t] === 2 || (!inside && d >= near[t])) return;
         got[t] = inside ? 2 : 1;
+        near[t] = d;
         sample((w0 * src[i0][0] + w1 * src[i1][0] + w2 * src[i2][0]) * old, (w0 * src[i0][1] + w1 * src[i1][1] + w2 * src[i2][1]) * old, c);
         out.set([c[0], c[1], c[2], c[3]], t * 4);
       });
