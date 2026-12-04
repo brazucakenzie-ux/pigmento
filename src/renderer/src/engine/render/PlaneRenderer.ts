@@ -35,26 +35,43 @@ void main() {
   outColor = vec4(c.rgb * uShade, c.a);
 }`;
 
-/** A model's triangles: corners in device pixels times distance, depth from the distance, a flat colour each. */
+/**
+ * A model's triangles: corners in device pixels times distance, depth from the distance, a flat
+ * colour each, and for painted ones a UV and the light (premultiplied paint over the lit colour).
+ */
 const MESH_VS = `#version 300 es
 in vec3 aP;
 in vec4 aQ;
+in vec3 aT;
 uniform vec4 uView;
 uniform vec2 uDepth;
 out vec4 vC;
+out vec3 vT;
 void main() {
   float d = clamp((aP.z - uDepth.x) / (uDepth.y - uDepth.x), 0.0, 1.0) * 2.0 - 1.0;
   gl_Position = vec4(2.0 * (aP.x - uView.x * aP.z) / uView.z - aP.z, aP.z - 2.0 * (aP.y - uView.y * aP.z) / uView.w, d * aP.z, aP.z);
   vC = aQ;
+  vT = aT;
 }`;
 
 const MESH_FS = `#version 300 es
 precision highp float;
+uniform sampler2D uTex;
+uniform float uPaint;
 in vec4 vC;
+in vec3 vT;
 out vec4 outColor;
 void main() {
-  outColor = vC;
+  vec4 c = vC;
+  if (uPaint > 0.5) {
+    vec4 p = texture(uTex, vT.xy);
+    c = vec4(c.rgb * (1.0 - p.a) + p.rgb * vT.z * c.a, c.a);
+  }
+  outColor = c;
 }`;
+
+/** The most memory painted models' textures keep on the GPU (the least lately drawn go first). */
+const MODEL_TEXTURE_BUDGET = 256 * 1024 * 1024;
 
 /**
  * Sheets drawn together (faces of a box): each corner comes in already projected, in device
@@ -232,6 +249,9 @@ export class PlaneRenderer {
   private batchBuffer: WebGLBuffer | null = null;
   private screenQuad: WebGLBuffer | null = null;
   private textures = new Map<Surface, Texture>();
+  /** Painted models' textures, by when they were last drawn. */
+  private modelTextures = new Map<Surface, Texture & { used: number }>();
+  private modelClock = 0;
   private lost = false;
   private failed = false;
   private aniso = 0;
@@ -258,6 +278,7 @@ export class PlaneRenderer {
         e.preventDefault();
         this.lost = true;
         this.textures.clear();
+        this.modelTextures.clear();
         this.tips.clear();
         this.puffVao = null;
       });
@@ -270,7 +291,7 @@ export class PlaneRenderer {
       this.sheet = this.program(gl, SHEET_VS, SHEET_FS, ['uH', 'uView', 'uTex', 'uSize', 'uShade']);
       this.plane = this.program(gl, PLANE_VS, PLANE_FS, ['uInv', 'uView', 'uTex', 'uSize', 'uScroll', 'uWrap', 'uShade']);
       this.batch = this.program(gl, BATCH_VS, BATCH_FS, ['uView', 'uTex', 'uSize', 'uShade', 'uOpacity']);
-      this.mesh = this.program(gl, MESH_VS, MESH_FS, ['uView', 'uDepth']);
+      this.mesh = this.program(gl, MESH_VS, MESH_FS, ['uView', 'uDepth', 'uTex', 'uPaint']);
       this.meshBuffer = gl.createBuffer();
       const puff = this.program(gl, PUFF_VS, PUFF_FS, ['uM', 'uView', 'uTip']);
       this.puff = { ...puff, attrs: { q: gl.getAttribLocation(puff.prog, 'aQ'), mid: gl.getAttribLocation(puff.prog, 'aMid'), across: gl.getAttribLocation(puff.prog, 'aAcross'), color: gl.getAttribLocation(puff.prog, 'aColor') } };
@@ -308,17 +329,18 @@ export class PlaneRenderer {
     gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
     gl.bindAttribLocation(prog, 0, 'aQ');
     gl.bindAttribLocation(prog, 1, 'aP');
+    gl.bindAttribLocation(prog, 2, 'aT');
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(prog) ?? 'program');
     return { prog, loc: Object.fromEntries(uniforms.map((u) => [u, gl.getUniformLocation(prog, u)])) };
   }
 
   /** The piece's texture, brought up to date tile by tile (premultiplied, then mip levels on the GPU). */
-  private texture(gl: WebGL2RenderingContext, src: Surface, wrap: boolean): WebGLTexture | null {
-    let t = this.textures.get(src);
+  private texture(gl: WebGL2RenderingContext, src: Surface, wrap: boolean, cache: Map<Surface, Texture> = this.textures): WebGLTexture | null {
+    let t = cache.get(src);
     if (t && t.wrap !== wrap) {
       gl.deleteTexture(t.tex);
-      this.textures.delete(src);
+      cache.delete(src);
       t = undefined;
     }
     if (!t) {
@@ -334,7 +356,7 @@ export class PlaneRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       if (this.aniso > 1) gl.texParameterf(gl.TEXTURE_2D, 0x84fe /* TEXTURE_MAX_ANISOTROPY_EXT */, this.aniso);
       t = { tex, tiles: src.tiles.map(() => undefined as unknown as Tile | null), wrap };
-      this.textures.set(src, t);
+      cache.set(src, t);
     }
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     let changed = false;
@@ -367,13 +389,31 @@ export class PlaneRenderer {
 
   /** A stroke is under way on `src` inside r (its tiles keep their arrays): upload those tiles again next time. */
   touch(src: Surface, r: Rect): void {
-    const t = this.textures.get(src);
+    const t = this.textures.get(src) ?? this.modelTextures.get(src);
     if (!t) return;
     const tx0 = Math.max(0, Math.floor(r.x / TILE_SIZE));
     const ty0 = Math.max(0, Math.floor(r.y / TILE_SIZE));
     const tx1 = Math.min(src.cols - 1, Math.floor((r.x + r.w - 1) / TILE_SIZE));
     const ty1 = Math.min(src.rows - 1, Math.floor((r.y + r.h - 1) / TILE_SIZE));
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) t.tiles[ty * src.cols + tx] = undefined as unknown as Tile | null;
+  }
+
+  /** A painted model's texture, up to date; the least lately drawn let go past the budget. */
+  private modelTexture(gl: WebGL2RenderingContext, src: Surface): WebGLTexture | null {
+    const tex = this.texture(gl, src, false, this.modelTextures as Map<Surface, Texture>);
+    const t = this.modelTextures.get(src);
+    if (t) t.used = ++this.modelClock;
+    let bytes = 0;
+    for (const s of this.modelTextures.keys()) bytes += s.width * s.height * 5.4;
+    if (bytes > MODEL_TEXTURE_BUDGET) {
+      for (const [s, old] of [...this.modelTextures].sort((a, b) => a[1].used - b[1].used)) {
+        if (bytes <= MODEL_TEXTURE_BUDGET || s === src) break;
+        gl.deleteTexture(old.tex);
+        this.modelTextures.delete(s);
+        bytes -= s.width * s.height * 5.4;
+      }
+    }
+    return tex;
   }
 
   /** Let go of the textures of pieces that are gone. */
@@ -552,13 +592,13 @@ export class PlaneRenderer {
     const nTri = sm.tris.length / 9;
     const nInk = sm.ink ? sm.ink.length / 9 : 0;
     if (nTri + nInk === 0) return true;
-    // Corners in device pixels times distance, and a premultiplied colour (opaque faces, opaque ink).
-    const data = new Float32Array((nTri + nInk) * 3 * 7);
-    const put = (src: Float32Array, k: number, at: number, c: ArrayLike<number>) => {
+    // Corners in device pixels times distance, a premultiplied colour (opaque faces, opaque ink), and a UV and light for paint.
+    const data = new Float32Array((nTri + nInk) * 3 * 10);
+    const put = (src: Float32Array, k: number, at: number, c: ArrayLike<number>, uv: ArrayLike<number> | null, tone: number) => {
       for (let v = 0; v < 3; v++) {
         const i = k * 9 + v * 3;
         const [x, y, z] = [src[i], src[i + 1], src[i + 2]];
-        const o = (at * 3 + v) * 7;
+        const o = (at * 3 + v) * 10;
         data[o] = (m.a * x + m.c * y + m.e) * z;
         data[o + 1] = (m.b * x + m.d * y + m.f) * z;
         data[o + 2] = z;
@@ -567,10 +607,27 @@ export class PlaneRenderer {
         data[o + 4] = (c[1] / 255) * a;
         data[o + 5] = (c[2] / 255) * a;
         data[o + 6] = a;
+        if (uv) {
+          data[o + 7] = uv[v * 2];
+          data[o + 8] = uv[v * 2 + 1];
+          data[o + 9] = tone;
+        }
       }
     };
-    for (let k = 0; k < nTri; k++) put(sm.tris, k, k, sm.colors.subarray(k * 4, k * 4 + 4));
-    if (sm.ink) for (let k = 0; k < nInk; k++) put(sm.ink, k, nTri + k, sm.inkColors.subarray(k * 4, k * 4 + 4));
+    // Plain triangles first, then each texture's together, to draw each lot with its texture.
+    const order = [...Array(nTri).keys()].sort((a, b) => sm.triTex[a] - sm.triTex[b] || a - b);
+    const runs: { tex: number; from: number; count: number }[] = [];
+    order.forEach((k, at) => {
+      const tex = sm.triTex[k];
+      put(sm.tris, k, at, sm.colors.subarray(k * 4, k * 4 + 4), tex >= 0 ? sm.uvs.subarray(k * 6, k * 6 + 6) : null, sm.tones[k]);
+      const last = runs[runs.length - 1];
+      if (last && last.tex === tex) last.count++;
+      else runs.push({ tex, from: at, count: 1 });
+    });
+    if (sm.ink) {
+      for (let k = 0; k < nInk; k++) put(sm.ink, k, nTri + k, sm.inkColors.subarray(k * 4, k * 4 + 4), null, 1);
+      runs.push({ tex: -1, from: nTri, count: nInk });
+    }
     const where = sm.bounds ? rectIntersect(area, sm.bounds) : null;
     if (!where) return true;
     const corners = [
@@ -594,14 +651,20 @@ export class PlaneRenderer {
     const p = this.mesh;
     // A little room either side, so the nearest and furthest corners aren't cut by the depth range.
     const span = Math.max(1e-6, sm.far - sm.near);
+    // The paint's textures, up to date, before drawing.
+    gl.activeTexture(gl.TEXTURE0);
+    const texs = sm.textures.map((s) => this.modelTexture(gl, s));
     gl.useProgram(p.prog);
     gl.uniform2f(p.loc.uDepth, sm.near - span * 0.01 - 1e-3, sm.far + span * 0.01 + 1e-3);
+    gl.uniform1i(p.loc.uTex, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 0);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 12);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 40, 12);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 40, 28);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     for (let cy = y0; cy < y1; cy += CHUNK) {
@@ -615,7 +678,12 @@ export class PlaneRenderer {
         gl.clearDepth(1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.uniform4f(p.loc.uView, cx, cy, w, hh);
-        gl.drawArrays(gl.TRIANGLES, 0, (nTri + nInk) * 3);
+        for (const run of runs) {
+          const tex = run.tex >= 0 ? texs[run.tex] : null;
+          gl.uniform1f(p.loc.uPaint, tex ? 1 : 0);
+          if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.drawArrays(gl.TRIANGLES, run.from * 3, run.count * 3);
+        }
         gl.disable(gl.SCISSOR_TEST);
         target.save();
         target.setTransform(1, 0, 0, 1, 0, 0);
@@ -625,6 +693,7 @@ export class PlaneRenderer {
     }
     gl.disable(gl.DEPTH_TEST);
     gl.disableVertexAttribArray(1);
+    gl.disableVertexAttribArray(2);
     return true;
   }
 

@@ -6,6 +6,8 @@ import { meshBounds, transformMesh, type Mesh } from '../mesh';
 import { cleanProfile, profileMesh, type ExtrudeProfile, type PartProfile, type SpinProfile } from '../profile';
 import { HOME_PLACE, keyedPlaceAt, newPartId, partFrame, partFrames, partSpunAt, type Model, type Part, type PartKey, type PartPlace } from '../model';
 import { MAX_SPIN, type Spin, type SpinAxes } from '../../anim/spin';
+import { Surface } from '../../raster/Surface';
+import { carryPaint, DEFAULT_TEXTURE_SIZE, paintable, resizeTexture } from '../unwrap';
 import type { Easing } from '../../anim/interpolate';
 
 /**
@@ -106,7 +108,7 @@ export function reshapePart(model: Model, id: string, given: Readonly<Record<str
       const def = p.id === id && p.shape ? modelShape(p.shape.id) : undefined;
       if (!def || !p.shape) return p;
       const params = shapeParams(def, { ...p.shape.params, ...given });
-      return { ...p, mesh: def.build(params), shape: { id: p.shape.id, params } };
+      return { ...p, ...carryPaint(p, def.build(params)), shape: { id: p.shape.id, params } };
     }),
   };
 }
@@ -125,7 +127,7 @@ export function reprofilePart(model: Model, id: string, change: Partial<Omit<Ext
     parts: model.parts.map((p) => {
       if (p.id !== id || !p.profile) return p;
       const profile = cleanProfile({ ...p.profile, ...change } as PartProfile);
-      return { ...p, mesh: profileMesh(profile), profile };
+      return { ...p, ...carryPaint(p, profileMesh(profile)), profile };
     }),
   };
 }
@@ -229,7 +231,19 @@ export function setPartSpin(model: Model, id: string, speeds: Readonly<SpinAxes>
 
 /** A part's mesh replaced (polygon editing): from now on a plain mesh, its library shape or profile let go. */
 export function setPartMesh(model: Model, id: string, mesh: Mesh): Model {
-  return { ...model, parts: model.parts.map((p) => (p.id === id && p.mesh !== mesh ? { ...p, mesh, shape: null, profile: null } : p)) };
+  return { ...model, parts: model.parts.map((p) => (p.id === id && p.mesh !== mesh ? { ...p, ...carryPaint(p, mesh), shape: null, profile: null } : p)) };
+}
+
+/** A part's texture made another size (its paint scaled to fit). */
+export function setTextureSize(model: Model, id: string, size: number): Model {
+  return {
+    ...model,
+    parts: model.parts.map((p) => {
+      if (p.id !== id || (p.texture?.width ?? DEFAULT_TEXTURE_SIZE) === size) return p;
+      // Its faces are laid out again only if some had no place, for the new size's room round them.
+      return { ...p, ...paintable({ mesh: p.mesh, texture: p.texture ? resizeTexture(p.texture, size) : new Surface(size, size) }) };
+    }),
+  };
 }
 
 /** Each part's box in the model's space (its mesh where it's placed), by id. */

@@ -673,6 +673,14 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - A library or profile part edited this way becomes a plain mesh: its sizes or profile settings go, and undo brings them back.
   - **Operations** (agreed: "Apply, then adjust"): each applies at once with a sensible amount; its amount and steps sit in the options bar, changing it live until something else is done. Keys: Ctrl+E extrude, I inset, Ctrl+B bevel, Ctrl+R loop cut, K knife, M merge, Y split, Alt+F fill, X (or Delete) delete, Shift+N flip, Ctrl+T triangulate.
   - **Mirror edits** (agreed: "Twin both halves"): a switch that matches points, edges and faces with their twins across the middle, so every move and operation happens to both halves, mirrored.
+- **Painting models** (agreed for 9D on 2026-12-03: "Yes, as proposed"):
+  - Paint in the Model tab (or P) paints on the model with Pigmento's brushes, the eraser and fill, using colour 1 and 2 and the brush size.
+  - Strokes are projected from the view, across faces and over their edges. With faces selected, paint stays on them.
+  - Paint lies over the faces' colours, so erasing shows the colour again.
+  - Each part has its own texture, laid out automatically and kept (with its paint) through edits.
+  - **Texture size** (agreed: "512 px"): 512 px for a new part, changeable per part from 256 to 4096.
+  - **The flat texture** (agreed: "Split the editor's view"): the texture lies flat on the left and the model is on the right. Painting works on either, and both show it live.
+  - **Fill** (agreed: "Fill whole faces"): a click paints the whole face under it with colour 1 (or all the selected faces).
 - **AI assistants** (proposed for 9E): tools to make and edit models, kept few. Since 1.4.1, assistants have 41 tools, already one over Cursor's long-documented 40.
 - **Left out of 1.5.0** (proposed):
   - Bones and skinning (characters that bend), smooth (subdivision) surfaces and sculpting, and cutting one part with another (booleans).
@@ -743,13 +751,22 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - The groups for whole parts (Parts, Make, Look) step aside while editing polygons, so the ribbon fits.
 
 **Stop 9D — Painting models**
-- [ ] 9.18 Unwrapping: each part's faces laid out on its texture automatically (split by angle, then packed). Unwrapped again after editing, keeping the paint on faces that stayed (+ unit tests)
-- [ ] 9.19 Painting on the model, into the part's own texture (+ e2e):
+- [x] 9.18 Unwrapping: each part's faces laid out on its texture automatically (split by angle, then packed). Unwrapped again after editing, keeping the paint on faces that stayed (+ unit tests)
+- [x] 9.19 Painting on the model, into the part's own texture (+ e2e):
   - every brush, the eraser and fill
   - painted where you see the faces in the editor
   - kept to the selected faces when some are selected
-- [ ] 9.20 The texture as a picture: open a part's texture to paint it flat while the model updates live; colours and paint together (+ e2e)
-- [ ] 9.21 E2e: a stripe and a number painted on the plane's body, seen from both sides in an export; `npm run check` green; report
+- [x] 9.20 The texture as a picture: open a part's texture to paint it flat while the model updates live; colours and paint together (+ e2e)
+- [x] 9.21 E2e: a stripe and a number painted on the plane's body, seen from both sides in an export; `npm run check` green; report
+- Stop 9D notes: lint, type-check, 814 unit tests and 202 e2e tests pass (21 opt-in skipped): 201 in the full `npm run check`, and the airbrush test added after it, run with all the model tests. The story test builds a plane's body (spun from a half-outline) and a mirrored wing, then paints through the interface: a black 7 and a white stripe (right button, colour 2) on its right side with a 1024 px texture, then the stripe on its left side after turning the view with Alt+drag. In the picture it turns from one side to the other; its frames, after saving and opening again, and its GIF show the 7 and the stripe on the first side and only the stripe on the other.
+  - Unwrapping gathers faces facing within 60° of a chart's first (biggest) face, projects each chart flat (upright stays upright, nothing mirrored), and packs the charts in shelves at one scale with room round each (1/128 of the texture, at least 2 texels). A part has no texture until it's first painted.
+  - Through edits, faces keep their places: moved faces and the same faces rebuilt at new sizes keep their UVs, faces cut from a face take its UVs (they lie in its plane), and extrude keeps the pulled-out face's. New faces go into the room left (shrinking to a quarter if they must); failing that the part is laid out again and its paint moved across, resampled.
+  - Painting works as Blender's texture paint: the brush engine paints the stroke flat over the view, and each texel whose place on the model shows takes it from there. A texel counts as showing when it's no further than the furthest of what shows round its pixel (so paint reaches faces' edges), and faces past 75° from the view take less, nothing past 88°. Paint runs into the room round each face's place, so no seams show. A mirrored copy shares its part's texture, so paint on either side shows on both.
+  - Each stroke paints a copy of the texture sharing the tiles it doesn't touch, as one undo step; the brush, its size and the rest are the Brush's and the Eraser's own options, shown in the options bar while painting. Airbrushes held still keep spraying. While painting, the right button paints colour 2, so Alt+drag turns the view.
+  - The flat texture shows the faces' places in their colours, the paint over them, and their outlines; painting either half shows on both live. It zooms with the wheel and slides with the middle button.
+  - Paint is saved as one PNG a texture. PNGs keep half-clear paint's colour only roughly (as they do for layers), so a soft edge can move by a pixel or two after opening again; the story test allows for that.
+  - Erasing a soft stroke with an eraser no wider than it leaves a faint fringe, as on a layer.
+  - The Model tab's groups are more compact (small buttons for Make, Look, Operations, Gizmo and View) so the tab fits at the usual window size with the Paint group, whether editing parts or polygons.
 
 **Stop 9E — Other apps and AI assistants**
 - [ ] 9.22 Import glTF (`.glb`, `.gltf`) and OBJ (with `.mtl`): parts from its objects, with their colours and textures. Models over the limits are refused, saying why (+ unit tests with fixtures, e2e)

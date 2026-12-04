@@ -934,6 +934,24 @@ function PaintOnPiece() {
   );
 }
 
+/** A tool's options (painting on a model uses the Brush's or the Eraser's). */
+function ToolOptionFields({ toolId, simple }: { toolId: string; simple: boolean }) {
+  const values = useUi((s) => s.toolOptions[toolId]) ?? engine.options(toolId);
+  const tool = toolRegistry.get(toolId);
+  if (!tool) return null;
+  const visible = tool.options.filter((o) => (!o.visibleIf || o.visibleIf(values)) && !(simple && o.advanced) && o.key !== 'smoothing');
+  const attached = attachedUnitKeys(visible);
+  return (
+    <>
+      {visible
+        .filter((o) => !attached.has(o.key))
+        .map((spec) => (
+          <OptionControl key={spec.key} toolId={toolId} spec={spec} values={values} specs={visible} />
+        ))}
+    </>
+  );
+}
+
 export function OptionsBar() {
   const simple = useUi((s) => s.settings.ui.mode === 'simple');
   const toolId = useUi((s) => s.tool);
@@ -943,12 +961,14 @@ export function OptionsBar() {
   // Move's style options only mean something on a shape layer.
   const shapeLayer = useUi((s) => findKind(s.layers.tree, s.layers.activeId)) === 'vector';
   const editing = useUi((s) => s.modelEditor !== null);
+  const painting = useUi((s) => s.modelEditor?.paint ?? null);
   const tool = toolRegistry.get(toolId);
   if (editing)
     return (
       <div className="optionsbar" role="toolbar" aria-label={t('a11y.toolOptions')}>
         <ModelEditorTitle />
         <OptionScroller>
+          {painting === 'brush' || painting === 'eraser' ? <ToolOptionFields toolId={painting} simple={simple} /> : null}
           <ModelEditorFields />
         </OptionScroller>
       </div>

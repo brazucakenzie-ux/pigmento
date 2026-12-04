@@ -144,6 +144,8 @@ const placed = (file: RegExp) =>
     })
     .nullable();
 const CEL_FILE = /^cels\/\d{1,6}\.png$/;
+/** A model part's paint (version 6). */
+const PAINT_FILE = /^pieces\/\d{1,6}-paint-\d{1,6}\.png$/;
 /** Most drawings all frame-by-frame layers together may hold. */
 const MAX_TOTAL_CELS = 20000;
 
@@ -678,6 +680,15 @@ export async function saveProject(doc: PaintDocument, codec: PngCodec, thumbnail
       files[df] = [await codec.encode(d.toRGBA(), d.width, d.height), { level: 0 }];
       drawingFiles.set(d, df);
     }
+    // A model's parts' paint, each texture once (parts copied from one another may share one).
+    const textureFiles = new Map<Surface, string>();
+    for (const part of p.model?.parts ?? []) {
+      const t = part.texture;
+      if (!t || textureFiles.has(t)) continue;
+      const tf = `pieces/${k}-paint-${textureFiles.size + 1}.png`;
+      files[tf] = [await codec.encode(t.toRGBA(), t.width, t.height), { level: 0 }];
+      textureFiles.set(t, tf);
+    }
     pieces.push({
       id: p.id,
       name: p.name,
@@ -703,7 +714,7 @@ export async function saveProject(doc: PaintDocument, codec: PngCodec, thumbnail
         : {}),
       ...(v4 ? { follow: p.follow && { ...p.follow }, face: { ...p.face }, trails: p.trails.map(trailToJson), loop: p.loop, spin: p.spin && { keys: p.spin.keys.map((k) => ({ ...k })) } } : {}),
       ...(p.drawings ? { drawings: p.drawings.map((d) => ({ start: d.start, file: drawingFiles.get(d.surface)! })), drawingLoop: p.drawingLoop && { ...p.drawingLoop } } : {}),
-      ...(p.model ? { model: modelToJson(p.model) } : {}),
+      ...(p.model ? { model: modelToJson(p.model, (t) => textureFiles.get(t)!) } : {}),
     });
   }
   const t = doc.timeline;
@@ -755,6 +766,7 @@ function unzipSafely(bytes: Uint8Array): Record<string, Uint8Array> {
           /^assets\/\d{1,6}\.png$/.test(f.name) ||
           PIECE_FILE.test(f.name) ||
           CEL_FILE.test(f.name) ||
+          PAINT_FILE.test(f.name) ||
           f.name === 'thumbnail.png'
         );
       },
@@ -905,7 +917,17 @@ async function readAnimation(doc: PaintDocument, a: NonNullable<DocumentJson['an
     // A 3D model: checked, and all the picture's models together within the limit.
     let model: Model | null = null;
     if (p.model) {
-      const read = modelFromJson(p.model);
+      // Its parts' paint first, each file once.
+      const textures = new Map<string, Surface>();
+      for (const part of p.model.parts) {
+        const tf = part.texture?.file;
+        if (!tf || textures.has(tf)) continue;
+        const tpng = files[tf];
+        if (!tpng) throw new ProjectError('error.projectInvalid', `${tf} missing`);
+        const ti = await codec.decode(tpng);
+        textures.set(tf, Surface.fromRGBA(ti.w, ti.h, ti.data));
+      }
+      const read = modelFromJson(p.model, textures);
       if ('problem' in read) throw new ProjectError('error.projectInvalid', `Model ${p.name}: ${read.problem}`);
       model = read.model;
       if ((triangles += modelTriangles(model)) > MAX_PICTURE_TRIANGLES) throw new ProjectError('error.projectInvalid', 'Too many triangles');

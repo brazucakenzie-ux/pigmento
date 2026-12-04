@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MODEL_SHAPES, modelShape } from '@engine/model/library';
+import { TEXTURE_SIZES } from '@engine/model/unwrap';
 import type { PartPlace } from '@engine/model/model';
 import type { ExtrudeSettings, ModelEditorDraft, ModelEditorPart, PolyOp, PolyOpParams, SpinSettings } from '@engine/model/editor/ModelEditor';
 import type { Vec3 } from '@engine/anim/space';
@@ -19,6 +20,22 @@ import { ActionButton, MenuButton, RibbonGroup } from './RibbonButton';
  * side panel, and the options bar with the selected part's numbers. The editor itself (the view,
  * picking, the gizmo, every change) is the engine's ModelEditor.
  */
+
+/** The selected part's texture size. */
+function TextureSizeField({ size }: { size: number }) {
+  return (
+    <label className="opt" data-tip={t('model.textureSizeTip')}>
+      <span>{t('model.textureSize')}</span>
+      <select className="select" aria-label={t('model.textureSize')} value={size} onChange={(e) => engine.modelEditor?.setTextureSize(Number(e.target.value))}>
+        {TEXTURE_SIZES.map((s) => (
+          <option key={s} value={s}>
+            {s} px
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 /** The Model tab: the only tab while the model editor is open. */
 export function ModelTab() {
@@ -61,53 +78,76 @@ export function ModelTab() {
       </RibbonGroup>
       {polygons ? (
         <RibbonGroup label={t('group.modelOps')}>
-          <ActionButton id="model.op.extrude" />
           <div className="rb-stack">
+            <ActionButton id="model.op.extrude" variant="small" />
             <ActionButton id="model.op.inset" variant="small" />
             <ActionButton id="model.op.bevel" variant="small" />
-            <ActionButton id="model.op.loopCut" variant="small" />
           </div>
           <div className="rb-stack">
+            <ActionButton id="model.op.loopCut" variant="small" />
             <ActionButton id="model.op.knife" variant="small" />
             <ActionButton id="model.op.merge" variant="small" />
-            <ActionButton id="model.op.split" variant="small" />
           </div>
           <div className="rb-stack">
+            <ActionButton id="model.op.split" variant="small" />
             <ActionButton id="model.op.fill" variant="small" />
             <ActionButton id="model.op.flip" variant="small" />
-            <ActionButton id="model.op.triangulate" variant="small" />
           </div>
-          <ActionButton id="model.op.delete" />
+          <div className="rb-stack">
+            <ActionButton id="model.op.triangulate" variant="small" />
+            <ActionButton id="model.op.delete" variant="small" />
+          </div>
         </RibbonGroup>
       ) : null}
       {polygons ? null : (
         <>
           <RibbonGroup label={t('group.modelMake')}>
-            <ActionButton id="model.extrude" />
-            <ActionButton id="model.spin" />
+            <div className="rb-stack">
+              <ActionButton id="model.extrude" variant="small" />
+              <ActionButton id="model.spin" variant="small" />
+            </div>
           </RibbonGroup>
           <RibbonGroup label={t('group.modelLook')}>
-            <ActionButton id="model.mirror" />
-            <ActionButton id="model.ink" />
+            <div className="rb-stack">
+              <ActionButton id="model.mirror" variant="small" />
+              <ActionButton id="model.ink" variant="small" />
+            </div>
           </RibbonGroup>
         </>
       )}
+      <RibbonGroup label={t('group.modelPaint')}>
+        <div className="rb-stack">
+          <ActionButton id="model.paint" variant="small" />
+          <ActionButton id="model.erasePaint" variant="small" />
+          <ActionButton id="model.fillFaces" variant="small" />
+        </div>
+        <div className="rb-stack">
+          <ActionButton id="model.flatTexture" variant="small" />
+        </div>
+      </RibbonGroup>
+      {/* Compact, so the tab fits with painting and polygon editing. */}
       <RibbonGroup label={t('group.modelGizmo')}>
-        <ActionButton id="model.move" />
-        <ActionButton id="model.turn" />
-        <ActionButton id="model.scale" />
+        <div className="rb-stack">
+          <ActionButton id="model.move" variant="small" />
+          <ActionButton id="model.turn" variant="small" />
+          <ActionButton id="model.scale" variant="small" />
+        </div>
         <div className="rb-stack rb-fields">
           <ActionButton id="model.snap" variant="small" />
           <GridField />
         </div>
       </RibbonGroup>
       <RibbonGroup label={t('group.modelView')}>
-        <ActionButton id="model.viewFront" />
-        <ActionButton id="model.viewSide" />
-        <ActionButton id="model.viewTop" />
-        <ActionButton id="model.viewPerspective" />
-        <ActionButton id="model.frame" />
-        <ActionButton id="timeline" />
+        <div className="rb-stack">
+          <ActionButton id="model.viewFront" variant="small" />
+          <ActionButton id="model.viewSide" variant="small" />
+          <ActionButton id="model.viewTop" variant="small" />
+        </div>
+        <div className="rb-stack">
+          <ActionButton id="model.viewPerspective" variant="small" />
+          <ActionButton id="model.frame" variant="small" />
+          <ActionButton id="timeline" variant="small" />
+        </div>
       </RibbonGroup>
     </>
   );
@@ -216,7 +256,18 @@ export function ModelEditorFields() {
   const color = useUi((s) => s.modelEditor?.color ?? null);
   const look = useUi((s) => s.modelEditor?.look);
   const polygons = useUi((s) => s.modelEditor?.polygons ?? null);
+  const paint = useUi((s) => s.modelEditor?.paint ?? null);
+  const textureSize = useUi((s) => s.modelEditor?.textureSize ?? null);
+  const flat = useUi((s) => s.modelEditor?.flat === true);
   if (draft) return <DraftFields draft={draft} />;
+  if (flat && textureSize === null && (paint || !polygons)) return <span className="opt-hint">{t('model.flatPickPart')}</span>;
+  if (paint)
+    return (
+      <>
+        {textureSize !== null ? <TextureSizeField size={textureSize} /> : null}
+        {polygons?.mode === 'faces' && polygons.count > 0 ? <span className="opt-hint">{t('model.paintFacesHint')}</span> : null}
+      </>
+    );
   if (polygons)
     return (
       <>

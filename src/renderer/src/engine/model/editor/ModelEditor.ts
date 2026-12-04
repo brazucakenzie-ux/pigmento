@@ -6,16 +6,21 @@ import type { Light, Vec3 } from '../../anim/space';
 import type { I18nKey, I18nParams } from '../../../i18n';
 import type { Overlay } from '../../render/Overlay';
 import type { ModelShapeId } from '../library';
-import { modelAt, modelBounds, partFrames, type Model, type ModelLook, type PartPlace } from '../model';
-import { modelPick, screenModelAt, type ScreenModel } from '../modelDraw';
+import { modelAt, modelBounds, partFrames, type Model, type ModelLook, type Part, type PartPlace } from '../model';
+import { modelPick, modelPickFace, screenModelAt, type ScreenModel } from '../modelDraw';
 import { focalLength, fitView, gridPlane, namedView, orbit, pan, projectPoint, startView, viewFrame, viewName, viewRay, viewRotation, viewSpace, zoomAt, type ModelCamera, type ModelViewName } from './modelCamera';
 import { alongLine, axisRotation, gizmoShape, hitGizmo, onViewPlane, viewDirection, type GizmoHandle, type GizmoMode, type GizmoShape } from './gizmo';
-import { addPart, addProfilePart, clonePlace, colorParts, setPartMesh, deleteParts, keyPart, mirrorParts, placePartAt, setPartPivot, setPartSpin, unkeyPart, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
+import { addPart, addProfilePart, clonePlace, colorParts, setPartMesh, setTextureSize, deleteParts, keyPart, mirrorParts, placePartAt, setPartPivot, setPartSpin, unkeyPart, duplicateParts, partBoxes, placeFromFrame, placePart, renamePart, reprofilePart, reshapePart } from './partOps';
 import { fromPlane, planeBasis, profileProblem, toPlane, type PartProfile, type ProfilePlane } from '../profile';
 import { PolygonEdit } from './PolygonEdit';
 import { movePoints, pointsMiddle, type ElementMode } from '../meshEdit';
 import { bevelEdges, colorFaces, facesAlike, deleteElements, extrudeFaces, fillHoles, flipFaces, insetFaces, knife, loopCut, mergePoints, splitFaces, triangulateFaces, type OpResult } from '../meshOps';
 import type { Mesh } from '../mesh';
+import type { Surface } from '../../raster/Surface';
+import type { StrokeSample } from '../../brush/BrushStroke';
+import { ModelPainter, prepared, type ModelBrush, type ModelPaintTool } from './ModelPaint';
+import { drawFlatTexture, TextureImage, type FlatView } from './flatTexture';
+import { DEFAULT_TEXTURE_SIZE } from '../unwrap';
 
 /**
  * The model editor: one model piece's model, seen in a view of its own that turns, slides and
@@ -35,6 +40,12 @@ export interface ModelEditorHost {
   /** Something the editor shows changed: draw it again and tell the interface. */
   editorChanged(): void;
   notify(kind: 'info' | 'error', key: I18nKey, params?: I18nParams): void;
+  /** Colours 1 and 2, and the Brush's or the Eraser's brush as their options have it. */
+  readonly primary: RGBA;
+  readonly secondary: RGBA;
+  modelBrush(tool: 'brush' | 'eraser'): ModelBrush | null;
+  /** A texture being painted changed inside r (its pixels), keeping its tiles: show it again. */
+  paintChanged(texture: Surface, r: Rect): void;
 }
 
 export interface ModelEditorPart {
@@ -116,6 +127,12 @@ export interface ModelEditorInfo {
   /** The selected parts' colour (the first's), or null with none selected. */
   color: RGBA | null;
   look: ModelLook;
+  /** Painting (with the brush, the eraser or by filling faces), or null. */
+  paint: ModelPaintTool | null;
+  /** The view split, the texture flat on the left. */
+  flat: boolean;
+  /** The one part selected (or being edited): its texture's size. */
+  textureSize: number | null;
 }
 
 /** Colours for the editor's view (from the theme). */
@@ -210,6 +227,21 @@ export class ModelEditor {
   private drag: ViewDrag | GizmoDrag | null = null;
   /** The model as a drag has it, until the drag ends. */
   private preview: Model | null = null;
+  /** Painting on: what with. */
+  paintTool: ModelPaintTool | null = null;
+  /** A stroke being painted. */
+  private painting: { painter: ModelPainter; id: number; tool: ModelPaintTool; flat: boolean; timer: number | null; moved: boolean } | null = null;
+  /** The view split: the texture flat on the left, the model on the right. */
+  flat = false;
+  /** The whole view's width (the model's half is `w`). */
+  private fullW: number;
+  /** Where the flat texture lies, once zoomed or slid (null: fitted to its half). */
+  private flatView: FlatView | null = null;
+  /** The flat texture being slid. */
+  private flatDrag: { id: number; last: Point } | null = null;
+  private readonly textureImage = new TextureImage();
+  /** Where the pointer is over the view (for the brush's outline), or null when it's away. */
+  private pointer: Point | null = null;
   private hover: GizmoHandle | null = null;
 
   constructor(
@@ -218,11 +250,60 @@ export class ModelEditor {
     w: number,
     h: number,
   ) {
+    this.fullW = Math.max(1, w);
     this.w = Math.max(1, w);
     this.h = Math.max(1, h);
     const m = this.model;
     this.camera = m ? startView(m, this.w, this.h) : { yaw: 0, pitch: 0, scale: 1, target: [0, 0, 0], ortho: false };
   }
+
+  /** How wide the flat texture's half is (0 when the view isn't split). */
+  get paneW(): number {
+    return this.flat ? Math.round(this.fullW / 2) : 0;
+  }
+
+  /** A point of the whole view in the model's half. */
+  private local(sp: Point): Point {
+    return { x: sp.x - this.paneW, y: sp.y };
+  }
+
+  /** A model point on the whole view (CSS px from its top left), or null behind the camera. */
+  viewPoint(P: Readonly<Vec3>): { x: number; y: number; z: number } | null {
+    const p = projectPoint(this.camera, this.w, this.h, P);
+    return p ? { ...p, x: p.x + this.paneW } : null;
+  }
+
+  /** Split the view (the texture flat on the left), or not. */
+  setFlat(on: boolean): void {
+    if (this.flat === on || this.painting) return;
+    this.flat = on;
+    this.flatView = null;
+    this.w = Math.max(1, this.fullW - this.paneW);
+    this.changed();
+  }
+
+  /** Where the flat texture lies (`size` texels square): as zoomed and slid, or fitted to its half. */
+  private flatAt(size: number): FlatView {
+    if (this.flatView) return this.flatView;
+    const pw = this.paneW;
+    const k = (Math.min(pw, this.h) * 0.9) / size;
+    return { x: (pw - size * k) / 2, y: (this.h - size * k) / 2, k };
+  }
+
+  /** A point of the flat texture (texels, of the part shown) on the whole view, or null when it isn't shown. */
+  flatPoint(u: number, v: number): Point | null {
+    const part = this.texturePart();
+    if (!this.flat || !part) return null;
+    const size = part.texture?.width ?? DEFAULT_TEXTURE_SIZE;
+    const f = this.flatAt(size);
+    return { x: f.x + u * size * f.k, y: f.y + v * size * f.k };
+  }
+
+  /** A texture being painted changed: show it again on the model and laid flat. */
+  private painted = (t: Surface, r: Rect): void => {
+    this.host.paintChanged(t, r);
+    this.textureImage.touch(t, r);
+  };
 
   get piece(): Piece | null {
     const p = this.host.anim.piece(this.pieceId);
@@ -256,7 +337,8 @@ export class ModelEditor {
 
   /** The view's size changed (CSS px). */
   resize(w: number, h: number): void {
-    this.w = Math.max(1, w);
+    this.fullW = Math.max(1, w);
+    this.w = Math.max(1, this.fullW - this.paneW);
     this.h = Math.max(1, h);
   }
 
@@ -466,6 +548,9 @@ export class ModelEditor {
       mirrored: !!m && this.selected.length > 0 && this.selected.every((id) => m.parts.find((q) => q.id === id)?.mirror === true),
       color: m?.parts.find((q) => q.id === this.selected[0])?.color ?? null,
       look: m ? { ...m.look, outlineColor: { ...m.look.outlineColor } } : { outline: false, outlineColor: { r: 24, g: 22, b: 34, a: 255 }, outlineWidth: 3 },
+      paint: this.paintTool,
+      flat: this.flat,
+      textureSize: this.texturePart() ? (this.texturePart()!.texture?.width ?? DEFAULT_TEXTURE_SIZE) : null,
     };
   }
 
@@ -501,9 +586,107 @@ export class ModelEditor {
   }
 
   setTool(mode: GizmoMode): void {
-    if (this.tool === mode) return;
+    if (this.tool === mode && !this.paintTool) return;
     this.tool = mode;
+    this.paintTool = null;
     this.hover = null;
+    this.changed();
+  }
+
+  /** Paint on the model with the brush, the eraser or by filling faces (null: back to the gizmo). */
+  setPaint(tool: ModelPaintTool | null): void {
+    if (this.paintTool === tool || this.draft) return;
+    if (this.painting) this.cancel();
+    this.paintTool = tool;
+    this.hover = null;
+    this.changed();
+  }
+
+  /** The part whose texture the options bar shows: the one selected, or a model's only one. */
+  private texturePart(): Part | null {
+    const m = this.model;
+    if (!m) return null;
+    const id = this.selected.length === 1 ? this.selected[0] : m.parts.length === 1 ? m.parts[0].id : null;
+    return m.parts.find((p) => p.id === id) ?? null;
+  }
+
+  /** That part's texture made another size (its paint scaled to fit), one undo step. */
+  setTextureSize(size: number): boolean {
+    const m = this.model;
+    const part = this.texturePart();
+    if (!m || !part) return false;
+    return this.apply(setTextureSize(m, part.id, size), 'history.modelTextureSize');
+  }
+
+  /** The view as the painter sees it. */
+  private paintView() {
+    return { base: viewFrame(this.camera, this.w, this.h), space: viewSpace(this.w, this.h), ortho: this.camera.ortho, w: Math.ceil(this.w), h: Math.ceil(this.h) };
+  }
+
+  /** Paint starts at sp: a stroke (left: colour 1, right: colour 2), or faces filled. */
+  private startPaint(sp: Point, button: number, id: number, pen: { pressure: number; tilt: number } | undefined): void {
+    const rest = this.model;
+    const tool = this.paintTool;
+    if (!rest || !tool) return;
+    const poly = this.poly;
+    const only = poly && poly.mode === 'faces' && poly.ids.length ? { partId: poly.partId, faces: new Set(poly.ids) } : null;
+    const frame = this.host.anim.frame;
+    const fps = this.host.doc.timeline.fps;
+    const painter = new ModelPainter({ model: rest, pose: (m) => modelAt(m, frame, fps), view: this.paintView(), only }, this.painted);
+    const color = button === 2 ? this.host.secondary : this.host.primary;
+    if (tool === 'fill') {
+      // The selected faces (clicked anywhere on the model), or the face clicked.
+      const hit = modelPickFace(this.screen(painter.shown, null), sp);
+      if (!hit) return painter.cancel();
+      const part = painter.shown.parts[hit.part];
+      if (only) painter.fill(only.partId, only.faces, color);
+      else painter.fill(part.id, new Set([hit.face]), color);
+      this.endPaint(painter, 'history.modelFill');
+      return;
+    }
+    const brush = this.host.modelBrush(tool);
+    if (!brush || !painter.hasTargets) return painter.cancel();
+    this.painting = { painter, id, tool, flat: false, timer: null, moved: false };
+    this.holdSpray(brush);
+    this.preview = painter.shown;
+    painter.begin(this.sample(sp, pen), brush, color, tool === 'eraser' ? 'erase' : 'over');
+    this.changed();
+  }
+
+  /** An airbrush held still keeps spraying (at most every 30 ms), as on the picture. */
+  private holdSpray(brush: ModelBrush): void {
+    const p = this.painting;
+    if (!p || !brush.settings.airbrush || typeof window === 'undefined') return;
+    p.timer = window.setInterval(() => {
+      if (this.painting !== p) return;
+      if (p.moved) {
+        p.moved = false;
+        return;
+      }
+      p.painter.hold();
+      this.changed();
+    }, 30);
+  }
+
+  /** The stroke is over: no more spraying. */
+  private stopSpray(): void {
+    const p = this.painting;
+    if (p?.timer != null && typeof window !== 'undefined') window.clearInterval(p.timer);
+  }
+
+  private sample(sp: Point, pen: { pressure: number; tilt: number } | undefined): StrokeSample {
+    return { x: sp.x, y: sp.y, pressure: pen?.pressure ?? 1, tilt: pen?.tilt ?? 0, speed: 0 };
+  }
+
+  /** What was painted, as one undo step (the faces being edited stay selected). */
+  private endPaint(painter: ModelPainter, label: I18nKey): void {
+    const next = painter.finish();
+    this.preview = null;
+    const poly = this.poly;
+    if (next && this.apply(next, label) && poly) {
+      const mesh = next.parts.find((p) => p.id === poly.partId)?.mesh;
+      if (mesh) poly.adopt(mesh, poly.ids, poly.mode);
+    }
     this.changed();
   }
 
@@ -810,7 +993,21 @@ export class ModelEditor {
   // ---- pointer ------------------------------------------------------------------------------
 
   get busy(): boolean {
-    return this.drag !== null && this.drag.kind !== 'click';
+    return this.painting !== null || (this.drag !== null && this.drag.kind !== 'click');
+  }
+
+  /** The pointer left the view: no brush outline. */
+  pointerLeave(): void {
+    if (!this.pointer) return;
+    this.pointer = null;
+    this.changed();
+  }
+
+  /** The view's pointer: none over it while a brush's outline shows, a crosshair to fill. */
+  get cursor(): string {
+    if (this.drag && this.drag.kind !== 'click') return 'grabbing';
+    if (this.paintTool === 'fill') return 'crosshair';
+    return this.paintTool ? 'none' : 'default';
   }
 
   /** The gizmo for the selection as the view sees it now, or null with nothing selected. */
@@ -852,8 +1049,67 @@ export class ModelEditor {
   }
 
   /** Right button turns the view, middle (or Space with the left) slides it; the left one drags the gizmo or selects. */
-  pointerDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean; ctrl?: boolean; alt?: boolean }): void {
-    if (this.drag) return;
+  pointerDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean; ctrl?: boolean; alt?: boolean; pen?: { pressure: number; tilt: number } }): void {
+    if (this.drag || this.painting || this.flatDrag) return;
+    if (this.flat && sp.x < this.paneW) {
+      this.flatDown(sp, button, id, mods);
+      return;
+    }
+    this.modelDown(this.local(sp), button, id, mods);
+  }
+
+  /** A press on the flat texture: paint (or fill) it when painting; the middle button (or Space, or Alt) slides it. */
+  private flatDown(sp: Point, button: number, id: number, mods: { space: boolean; alt?: boolean; pen?: { pressure: number; tilt: number } }): void {
+    if (button === 1 || mods.space || mods.alt) {
+      this.flatDrag = { id, last: sp };
+      return;
+    }
+    const rest = this.model;
+    const part = this.texturePart();
+    const tool = this.paintTool;
+    if (!rest || !part || !tool || (button !== 0 && button !== 2)) return;
+    const size = part.texture?.width ?? DEFAULT_TEXTURE_SIZE;
+    const f = this.flatAt(size);
+    const flat = {
+      partId: part.id,
+      toScreen: (x: number, y: number) => ({ x: f.x + x * f.k, y: f.y + y * f.k }),
+      fromScreen: (x: number, y: number) => ({ x: (x - f.x) / f.k, y: (y - f.y) / f.k }),
+    };
+    const poly = this.poly;
+    const only = poly && poly.partId === part.id && poly.mode === 'faces' && poly.ids.length ? { partId: part.id, faces: new Set(poly.ids) } : null;
+    const frame = this.host.anim.frame;
+    const fps = this.host.doc.timeline.fps;
+    const painter = new ModelPainter({ model: rest, pose: (m) => modelAt(m, frame, fps), view: { ...this.paintView(), w: Math.max(1, this.paneW), h: Math.ceil(this.h) }, only, flat }, this.painted);
+    const color = button === 2 ? this.host.secondary : this.host.primary;
+    if (tool === 'fill') {
+      // The selected faces, or the face whose place is clicked.
+      const t = flat.fromScreen(sp.x, sp.y);
+      const face = painter.faceAtTexel(part.id, t.x, t.y);
+      if (only) painter.fill(part.id, only.faces, color);
+      else if (face >= 0) painter.fill(part.id, new Set([face]), color);
+      else return painter.cancel();
+      this.endPaint(painter, 'history.modelFill');
+      return;
+    }
+    const brush = this.host.modelBrush(tool);
+    if (!brush) return painter.cancel();
+    this.painting = { painter, id, tool, flat: true, timer: null, moved: false };
+    this.holdSpray(brush);
+    this.preview = painter.shown;
+    painter.begin(this.sample(sp, mods.pen), brush, color, tool === 'eraser' ? 'erase' : 'over');
+    this.changed();
+  }
+
+  private modelDown(sp: Point, button: number, id: number, mods: { shift: boolean; space: boolean; ctrl?: boolean; alt?: boolean; pen?: { pressure: number; tilt: number } }): void {
+    // Painting: the left button paints with colour 1, the right with colour 2; Alt turns the view instead.
+    if (this.paintTool && (button === 0 || button === 2) && !mods.space && !mods.alt) {
+      this.startPaint(sp, button, id, mods.pen);
+      return;
+    }
+    if (this.paintTool && mods.alt && (button === 0 || button === 2)) {
+      this.drag = { kind: 'orbit', id, start: sp, last: sp, shift: mods.shift };
+      return;
+    }
     const d = this.draft;
     if (d && button === 0 && !mods.space) {
       // Clicking the first point again closes an extrusion's outline and makes it.
@@ -935,7 +1191,34 @@ export class ModelEditor {
     this.drag = { kind, id, start: sp, last: sp, shift: mods.shift };
   }
 
-  pointerMove(sp: Point, id: number, mods: { ctrl: boolean } = { ctrl: false }): void {
+  pointerMove(sp: Point, id: number, mods: { ctrl: boolean; pen?: { pressure: number; tilt: number } } = { ctrl: false }): void {
+    if (this.paintTool) this.pointer = sp;
+    const painting = this.painting;
+    if (painting && painting.id === id) {
+      painting.moved = true;
+      painting.painter.to(this.sample(painting.flat ? sp : this.local(sp), mods.pen));
+      this.changed();
+      return;
+    }
+    const fd = this.flatDrag;
+    if (fd && fd.id === id) {
+      const part = this.texturePart();
+      const f = this.flatAt(part?.texture?.width ?? DEFAULT_TEXTURE_SIZE);
+      this.flatView = { ...f, x: f.x + sp.x - fd.last.x, y: f.y + sp.y - fd.last.y };
+      fd.last = sp;
+      this.changed();
+      return;
+    }
+    if (this.paintTool && !this.drag) {
+      this.changed();
+      return;
+    }
+    // Over the flat texture, nothing to do but show the brush.
+    if (this.flat && !this.drag && sp.x < this.paneW) return;
+    this.modelMove(this.local(sp), id, mods);
+  }
+
+  private modelMove(sp: Point, id: number, mods: { ctrl: boolean }): void {
     const d = this.drag;
     if (!d && this.draft) {
       this.draft.hover = this.planePoint(sp, mods.ctrl);
@@ -974,6 +1257,21 @@ export class ModelEditor {
   }
 
   pointerUp(sp: Point, id: number): void {
+    const painting = this.painting;
+    if (painting && painting.id === id) {
+      this.stopSpray();
+      this.painting = null;
+      this.endPaint(painting.painter, painting.tool === 'eraser' ? 'history.modelErasePaint' : 'history.modelPaint');
+      return;
+    }
+    if (this.flatDrag?.id === id) {
+      this.flatDrag = null;
+      return;
+    }
+    this.modelUp(this.local(sp), id);
+  }
+
+  private modelUp(sp: Point, id: number): void {
     const d = this.drag;
     if (!d || d.id !== id) return;
     this.drag = null;
@@ -1027,8 +1325,24 @@ export class ModelEditor {
 
   /** Stop a drag (Esc): a part being dragged goes back; or give up an outline. True if there was one. */
   cancel(): boolean {
+    if (this.flatDrag) {
+      this.flatDrag = null;
+      return true;
+    }
+    if (this.painting) {
+      this.stopSpray();
+      this.painting.painter.cancel();
+      this.painting = null;
+      this.preview = null;
+      this.changed();
+      return true;
+    }
     if (!this.drag && this.draft) {
       this.cancelProfile();
+      return true;
+    }
+    if (!this.drag && this.paintTool) {
+      this.setPaint(null);
       return true;
     }
     if (!this.drag && this.poly) return this.editPolygons(false);
@@ -1041,7 +1355,16 @@ export class ModelEditor {
 
   /** The wheel zooms about the pointer. */
   wheel(sp: Point, deltaY: number): void {
-    this.camera = zoomAt(this.camera, this.w, this.h, Math.exp(-deltaY / 300), sp.x, sp.y);
+    if (this.flat && sp.x < this.paneW) {
+      // The flat texture zooms about the pointer.
+      const f = this.flatAt(this.texturePart()?.texture?.width ?? DEFAULT_TEXTURE_SIZE);
+      const k = Math.max(0.05, Math.min(64, f.k * Math.exp(-deltaY / 300)));
+      this.flatView = { k, x: sp.x - ((sp.x - f.x) * k) / f.k, y: sp.y - ((sp.y - f.y) * k) / f.k };
+      this.changed();
+      return;
+    }
+    const p = this.local(sp);
+    this.camera = zoomAt(this.camera, this.w, this.h, Math.exp(-deltaY / 300), p.x, p.y);
     this.changed();
   }
 
@@ -1217,13 +1540,66 @@ export class ModelEditor {
 
   /** The view: the grid, then the model (`ctx` is in CSS px). */
   draw(ctx: CanvasRenderingContext2D, paint: PaintModel, colors: ModelEditorColors, accent: RGBA): void {
+    const pw = this.paneW;
+    ctx.save();
+    if (pw) {
+      // The model's half.
+      ctx.beginPath();
+      ctx.rect(pw, 0, this.w, this.h);
+      ctx.clip();
+      ctx.translate(pw, 0);
+    }
     this.drawGrid(ctx, colors);
     const m = this.shown;
     if (m) paint(ctx, this.screen(m, this.host.doc.light, accent), { x: 0, y: 0, w: this.w, h: this.h }, this.poly?.xray ? 0.45 : 1);
+    ctx.restore();
+    if (pw) this.drawFlat(ctx, colors.accent);
+  }
+
+  /** The texture flat in the left half: the part shown (as being painted, while it is). */
+  private drawFlat(ctx: CanvasRenderingContext2D, accent: string): void {
+    const id = this.texturePart()?.id;
+    const part = this.shown?.parts.find((p) => p.id === id);
+    if (!part) {
+      drawFlatTexture(ctx, { w: this.paneW, h: this.h, mesh: { points: [], faces: [] }, partColor: { r: 0, g: 0, b: 0, a: 255 }, image: null, size: 1, view: { x: 0, y: 0, k: 0 }, accent, selected: null });
+      return;
+    }
+    const { mesh, texture } = prepared(part);
+    const poly = this.poly;
+    drawFlatTexture(ctx, {
+      w: this.paneW,
+      h: this.h,
+      mesh,
+      partColor: part.color,
+      image: this.textureImage.image(texture),
+      size: texture.width,
+      view: this.flatAt(texture.width),
+      accent,
+      selected: poly && poly.partId === part.id && poly.mode === 'faces' ? new Set(poly.ids) : null,
+    });
   }
 
   /** Over the view: the gizmo, and which way the axes go in the corner. */
   drawOverlay(ov: Overlay): void {
+    const c = ov.ctx;
+    const pw = this.paneW;
+    c.save();
+    if (pw) {
+      c.beginPath();
+      c.rect(pw, 0, this.w, this.h);
+      c.clip();
+      c.translate(pw, 0);
+    }
+    this.drawModelOverlay(ov);
+    c.restore();
+    if ((this.paintTool === 'brush' || this.paintTool === 'eraser') && this.pointer && !(this.drag && this.drag.kind !== 'click') && !this.flatDrag) {
+      const b = this.host.modelBrush(this.paintTool);
+      if (b) ov.brushCursor(this.pointer, Math.max(0.5, b.size / 2));
+    }
+  }
+
+  /** Over the model's view: the gizmo, and which way the axes go in the corner. */
+  private drawModelOverlay(ov: Overlay): void {
     const c = ov.ctx;
     if (this.draft) this.drawDraft(c, ov.theme.accent);
     else if (this.poly) {
@@ -1303,6 +1679,8 @@ export class ModelEditor {
   }
 
   private drawGizmo(c: CanvasRenderingContext2D): void {
+    // Painting: the gizmo can't be used, so it doesn't show.
+    if (this.paintTool) return;
     const g = this.gizmo();
     if (!g) return;
     const s = g.shape;

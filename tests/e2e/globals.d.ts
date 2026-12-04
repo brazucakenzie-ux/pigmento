@@ -57,8 +57,11 @@ export interface PigmentoTestHook {
   animateSelection(keepOriginal?: boolean): boolean;
   addModel(shape: string, params?: Record<string, number>, outline?: boolean): string | null;
   exportFrameCanvas(frame: number): OffscreenCanvas;
-  modelEditor(): { pieceId: string; name: string; view: 'front' | 'side' | 'top' | 'perspective' | null; parts: { id: string; name: string; parent: string | null }[]; selected: string[]; part: { id: string; name: string; place: { position: number[]; rotation: number[]; scale: number[] }; shape: { id: string; params: Record<string, number> } | null; pivot: number[]; keys: number[]; keyed: boolean; spin: { spin: number; tilt: number; turn: number }; mirror: boolean } | null; tool: 'move' | 'turn' | 'scale'; snap: boolean; grid: number; draft: { kind: 'extrude' | 'spin'; points: number; source: string | null; ready: boolean } | null; camera: { yaw: number; pitch: number; scale: number; target: [number, number, number]; ortho: boolean } } | null;
+  modelEditor(): { pieceId: string; name: string; view: 'front' | 'side' | 'top' | 'perspective' | null; parts: { id: string; name: string; parent: string | null }[]; selected: string[]; part: { id: string; name: string; place: { position: number[]; rotation: number[]; scale: number[] }; shape: { id: string; params: Record<string, number> } | null; pivot: number[]; keys: number[]; keyed: boolean; spin: { spin: number; tilt: number; turn: number }; mirror: boolean } | null; tool: 'move' | 'turn' | 'scale'; snap: boolean; grid: number; draft: { kind: 'extrude' | 'spin'; points: number; source: string | null; ready: boolean } | null; paint: 'brush' | 'eraser' | 'fill' | null; flat: boolean; textureSize: number | null; camera: { yaw: number; pitch: number; scale: number; target: [number, number, number]; ortho: boolean } } | null;
   editorMesh(): { points: number; faces: number; open: number } | null;
+  modelPaint(id: string): { size: number | null; painted: number }[] | null;
+  editorFlatPoint(u: number, v: number): { x: number; y: number } | null;
+  editorUvAt(x: number, y: number, z: number): [number, number] | null;
   editorGizmo(): { centre: { x: number; y: number }; tips: { x: number; y: number }[] } | null;
   editorPoint(x: number, y: number, z: number): { x: number; y: number; z: number } | null;
   editorPixel(x: number, y: number): Promise<{ r: number; g: number; b: number; a: number }>;

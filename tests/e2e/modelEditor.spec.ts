@@ -1,6 +1,7 @@
 // The model editor (Milestone 9, Stop 9B): a model's own view over the canvas, its parts, and every change one undo step.
 import { expect, test, type Page } from '@playwright/test';
-import { clickDoc, launchApp, ready, type AppHandle } from './harness';
+import { existsSync } from 'node:fs';
+import { clickDoc, launchApp, ready, tempFile, type AppHandle } from './harness';
 
 let h: AppHandle;
 
@@ -380,7 +381,7 @@ test('polygons: Tab edits a part’s points, edges and faces; click, Shift, box,
   await page.locator('.canvas-host').focus();
   await page.keyboard.press('Tab');
   await expect(ribbon.getByRole('button', { name: 'Edit polygons' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(ribbon.getByRole('button', { name: 'Faces' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(ribbon.getByRole('button', { name: 'Faces', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.statusbar')).toContainText('Alt+click for a loop');
 
   // Alt+click on the front face, nearer its right side: the ring of faces round the box across that side.
@@ -551,4 +552,214 @@ test('faces’ colours: a colour for the selected faces, back to the part’s, a
   await bar.getByRole('button', { name: 'Part’s colour' }).click();
   await expect(bar.getByRole('button', { name: /^Face colour: #000000/ })).toHaveCount(0);
   expect((await steps(page)).filter((s) => s === 'Face colour')).toHaveLength(2);
+});
+
+test('painting: strokes land where the faces show, erase back to the colour, fill whole faces, stay on selected faces, and are saved', async () => {
+  const { page, app } = h;
+  // Colour 1 blue.
+  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  const id = await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  const paint = () => page.evaluate((pid) => window.__pigmentoTest!.modelPaint(pid), id);
+  const blue = (c: Rgba) => c.b > c.r + 60;
+  const red = (c: Rgba) => c.r > c.b + 60;
+  const drag = async (from: [number, number, number], to: [number, number, number]) => {
+    const a = await onPage(page, ...from);
+    const b = await onPage(page, ...to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 12 });
+    await page.mouse.up();
+  };
+  // Paint (P) from the front, with the Brush's options in the options bar.
+  const key = async (k: string) => {
+    await page.locator('.canvas-host').focus();
+    await page.keyboard.press(k);
+  };
+  await key('1');
+  await key('p');
+  await expect(ribbon.getByRole('button', { name: 'Paint', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // The Brush's size, set here, paints here.
+  const size = bar.getByRole('textbox', { name: 'Size' });
+  await size.fill('24');
+  await size.press('Enter');
+  await expect(bar.getByRole('combobox', { name: 'Texture' })).toHaveValue('512');
+  expect(await paint()).toEqual([{ size: null, painted: 0 }]);
+  await drag([-35, 0, -50], [35, 0, -50]);
+  expect(await steps(page)).toContain('Paint');
+  expect(blue(await pixelAt(page, 0, 0, -50))).toBe(true);
+  expect(red(await pixelAt(page, 0, 35, -50))).toBe(true);
+  const [first] = (await paint())!;
+  expect(first.size).toBe(512);
+  expect(first.painted).toBeGreaterThan(200);
+
+  // Erase paint (Shift+P) shows the face's own colour again.
+  await key('Shift+p');
+  await drag([-35, 0, -50], [35, 0, -50]);
+  expect(await steps(page)).toContain('Erase paint');
+  expect(red(await pixelAt(page, 0, 0, -50))).toBe(true);
+
+  // Fill faces (Alt+P): the face clicked, all of it.
+  await key('Alt+p');
+  const c = await onPage(page, 20, 20, -50);
+  await page.mouse.click(c.x, c.y);
+  expect(await steps(page)).toContain('Fill faces');
+  for (const [x, y] of [[-44, -44], [44, 44], [0, 0]]) expect(blue(await pixelAt(page, x, y, -50))).toBe(true);
+  await key('Control+z');
+  expect(red(await pixelAt(page, 0, 0, -50))).toBe(true);
+
+  // With the top face selected (seen from the corner), a stroke across the front and top paints only the top.
+  await key('Escape');
+  expect((await editor(page))!.paint).toBeNull();
+  await key('5');
+  await key('Tab');
+  await key('Alt+3');
+  const top = await onPage(page, 0, -50, 0);
+  await page.mouse.click(top.x, top.y);
+  await expect(bar).toContainText('Faces selected: 1');
+  await key('p');
+  await expect(bar).toContainText('Painting only the selected faces');
+  await drag([0, 10, -50], [0, -50, 0]);
+  expect(blue(await pixelAt(page, 0, -50, 0))).toBe(true);
+  expect(red(await pixelAt(page, 0, 10, -50))).toBe(true);
+  await expect(bar).toContainText('Painting only the selected faces');
+
+  // A bigger texture keeps the paint, scaled.
+  await key('Escape');
+  await key('Escape');
+  await key('p');
+  const before = (await paint())![0].painted;
+  await bar.getByRole('combobox', { name: 'Texture' }).selectOption('1024');
+  expect(await steps(page)).toContain('Texture size');
+  const after = (await paint())![0];
+  expect(after.size).toBe(1024);
+  expect(after.painted).toBeGreaterThan(before * 3);
+  expect(blue(await pixelAt(page, 0, -50, 0))).toBe(true);
+
+  // Saved and opened again: the same paint.
+  const file = tempFile('painted.pigm');
+  await app.evaluate(({ dialog }, f) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath: f })) as typeof dialog.showSaveDialog;
+  }, file);
+  await key('Escape');
+  await key('Control+Shift+s');
+  await expect.poll(() => existsSync(file)).toBe(true);
+  await page.evaluate((f) => window.__pigmentoTest!.openPath(f), file);
+  await expect.poll(() => page.evaluate(() => window.__pigmentoTest!.history().length)).toBe(0);
+  const pid = (await page.evaluate(() => window.__pigmentoTest!.anim())).pieces[0].id;
+  expect(await page.evaluate((p) => window.__pigmentoTest!.modelPaint(p), pid)).toEqual([after]);
+});
+
+test('the texture flat: the view splits, painting either half shows on both, the faces’ colours under the paint', async () => {
+  const { page } = h;
+  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  const id = await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  const host = (await page.locator('.canvas-host').boundingBox())!;
+  const blue = (c: Rgba) => c.b > c.r + 60;
+  const red = (c: Rgba) => c.r > c.b + 60;
+  const key = async (k: string) => {
+    await page.locator('.canvas-host').focus();
+    await page.keyboard.press(k);
+  };
+  // A model point's place on the flat texture, on the page and as a pixel.
+  const flatAt = async (x: number, y: number, z: number) => {
+    const uv = (await page.evaluate(([a, b, c]) => window.__pigmentoTest!.editorUvAt(a, b, c), [x, y, z] as const))!;
+    const p = (await page.evaluate(([u, v]) => window.__pigmentoTest!.editorFlatPoint(u, v), uv))!;
+    return { x: host.x + p.x, y: host.y + p.y, view: p };
+  };
+  const flatPixel = async (x: number, y: number, z: number) => {
+    const p = (await flatAt(x, y, z)).view;
+    return page.evaluate(([a, b]) => window.__pigmentoTest!.editorPixel(a, b), [p.x, p.y] as const);
+  };
+  const drag = async (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 12 });
+    await page.mouse.up();
+  };
+
+  // Flat texture (U): the model moves to the right half, its texture lies on the left with the faces' colours.
+  await key('1');
+  await key('u');
+  await expect(ribbon.getByRole('button', { name: 'Flat texture' })).toHaveAttribute('aria-pressed', 'true');
+  expect((await editor(page))!.flat).toBe(true);
+  const front = await onPage(page, 0, 0, -50);
+  expect(front.x - host.x).toBeGreaterThan(host.width / 2);
+  expect(red(await pixelAt(page, 0, 0, -50))).toBe(true);
+  expect((await flatAt(0, 0, -50)).x - host.x).toBeLessThan(host.width / 2);
+  expect(red(await flatPixel(0, 0, -50))).toBe(true);
+
+  // Painted flat, across the front face's place: the model shows it, live and after.
+  await key('p');
+  const size = bar.getByRole('textbox', { name: 'Size' });
+  await size.fill('16');
+  await size.press('Enter');
+  await drag(await flatAt(-35, 0, -50), await flatAt(35, 0, -50));
+  expect(await steps(page)).toContain('Paint');
+  expect(blue(await flatPixel(0, 0, -50))).toBe(true);
+  expect(blue(await pixelAt(page, 0, 0, -50))).toBe(true);
+  expect(red(await pixelAt(page, 0, 30, -50))).toBe(true);
+
+  // Painted on the model: the flat texture shows it.
+  await drag(await onPage(page, -35, 30, -50), await onPage(page, 35, 30, -50));
+  expect(blue(await flatPixel(0, 30, -50))).toBe(true);
+  expect(red(await flatPixel(0, -30, -50))).toBe(true);
+
+  // Filling the top face's place flat: the model's top is filled, seen from the corner.
+  await key('Alt+p');
+  const top = await flatAt(0, -50, 0);
+  await page.mouse.click(top.x, top.y);
+  expect(await steps(page)).toContain('Fill faces');
+  await key('5');
+  expect(blue(await pixelAt(page, 20, -50, 20))).toBe(true);
+  const painted = (await page.evaluate((pid) => window.__pigmentoTest!.modelPaint(pid), id))![0].painted;
+  expect(painted).toBeGreaterThan(1000);
+
+  // The wheel zooms the flat texture about the pointer; the model stays put.
+  const before = await flatAt(0, 0, -50);
+  const modelBefore = await onPage(page, 0, 0, -50);
+  await page.mouse.move(host.x + 40, host.y + 40);
+  await page.mouse.wheel(0, -300);
+  const after = await flatAt(0, 0, -50);
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(20);
+  expect(await onPage(page, 0, 0, -50)).toEqual(modelBefore);
+
+  // U again: the model has the whole view back.
+  await key('u');
+  expect((await editor(page))!.flat).toBe(false);
+  expect(await page.evaluate(() => window.__pigmentoTest!.editorFlatPoint(0.5, 0.5))).toBeNull();
+});
+
+test('painting with an airbrush: held still, it keeps spraying, as on the picture', async () => {
+  const { page } = h;
+  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await editBox(page);
+  const bar = page.locator('.optionsbar');
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('1');
+  await page.keyboard.press('p');
+  await bar.locator('.brush-pick').click();
+  const lib = page.getByRole('dialog', { name: 'Brushes' });
+  await lib.getByRole('searchbox', { name: 'Search brushes' }).fill('airbrush');
+  await lib.getByRole('listbox', { name: 'Brushes' }).getByRole('option', { name: 'Airbrush', exact: true }).click();
+  await expect(bar.locator('.brush-pick')).toContainText('Airbrush');
+  const blueness = async (x: number, y: number) => {
+    const c = await pixelAt(page, x, y, -50);
+    return c.b - c.r;
+  };
+  // A quick press, then a long one held still.
+  const quick = await onPage(page, -25, -25, -50);
+  await page.mouse.move(quick.x, quick.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  const held = await onPage(page, 25, 25, -50);
+  await page.mouse.move(held.x, held.y);
+  await page.mouse.down();
+  await page.waitForTimeout(1200);
+  await page.mouse.up();
+  expect((await steps(page)).filter((s) => s === 'Paint')).toHaveLength(2);
+  expect(await blueness(25, 25)).toBeGreaterThan((await blueness(-25, -25)) + 40);
 });

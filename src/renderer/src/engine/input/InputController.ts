@@ -13,6 +13,11 @@ const PALM_REJECT_MS = 600;
  * pen eraser end, palm rejection, middle-button/Space panning, wheel and pinch zoom, and the
  * Paint-style canvas resize handles.
  */
+/** A pen's pressure and tilt (0–1), or none for mice and touch. */
+function penOf(e: PointerEvent): { pressure: number; tilt: number } | undefined {
+  return e.pointerType === 'pen' ? { pressure: Math.min(1, Math.max(0, e.pressure)), tilt: Math.min(1, Math.hypot(e.tiltX, e.tiltY) / 90) } : undefined;
+}
+
 export class InputController {
   private toolPointer: number | null = null;
   private toolPointerType: string | null = null;
@@ -213,7 +218,7 @@ export class InputController {
       this.el.focus({ preventScroll: true });
       // Clicks in the editor don't count towards the picture's double-clicks.
       this.lastDown = null;
-      editor.pointerDown(sp, e.button, e.pointerId, { shift: e.shiftKey, space: this.spaceDown, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
+      editor.pointerDown(sp, e.button, e.pointerId, { shift: e.shiftKey, space: this.spaceDown, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pen: penOf(e) });
       this.refreshCursor(sp);
       return;
     }
@@ -284,7 +289,7 @@ export class InputController {
       return;
     }
     if (engine.modelEditor) {
-      engine.modelEditor.pointerMove(sp, e.pointerId, { ctrl: e.ctrlKey || e.metaKey });
+      engine.modelEditor.pointerMove(sp, e.pointerId, { ctrl: e.ctrlKey || e.metaKey, pen: penOf(e) });
       this.refreshCursor(sp);
       return;
     }
@@ -426,6 +431,7 @@ export class InputController {
   };
 
   private onLeave = (e: PointerEvent): void => {
+    this.engine.modelEditor?.pointerLeave();
     if (this.toolPointer !== null) return;
     if (e.pointerType !== 'touch') {
       this.engine.hover = null;
@@ -506,7 +512,7 @@ export class InputController {
   /** Pick the CSS cursor for the current state and hover point. */
   refreshCursor(sp?: Point): void {
     const engine = this.engine;
-    if (engine.modelEditor) return engine.setCursor(engine.modelEditor.busy ? 'grabbing' : this.spaceDown ? 'grab' : 'default');
+    if (engine.modelEditor) return engine.setCursor(this.spaceDown && !engine.modelEditor.busy ? 'grab' : engine.modelEditor.cursor);
     if (this.panning) return engine.setCursor('grabbing');
     if (this.spaceDown) return engine.setCursor('grab');
     if (sp) {
