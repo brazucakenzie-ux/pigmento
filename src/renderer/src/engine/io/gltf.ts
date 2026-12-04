@@ -222,6 +222,8 @@ export function parseGltf(bytes: Uint8Array, files: ReadonlyMap<string, Uint8Arr
   // Nodes: each with a mesh a part, on the nearest one above with a mesh.
   const nodes = arr(json.nodes).map((n) => (isObj(n) ? n : {}));
   const parts: RawPart[] = [];
+  /** Each part's node, to keep the file's order. */
+  const nodeOfPart: number[] = [];
   const localOf = (n: Json): Frame => {
     const m = arr(n.matrix).map((x) => num(x, 0));
     // Column-major 4 × 4.
@@ -271,6 +273,7 @@ export function parseGltf(bytes: Uint8Array, files: ReadonlyMap<string, Uint8Arr
         ...(own?.mirror === true ? { mirror: true } : {}),
       });
       me = parts.length - 1;
+      nodeOfPart.push(i);
       next = [...IDENTITY_FRAME] as Frame;
     }
     for (const c of arr(n.children)) if (typeof c === 'number') visit(c, me, next);
@@ -280,6 +283,23 @@ export function parseGltf(bytes: Uint8Array, files: ReadonlyMap<string, Uint8Arr
   const children = new Set(nodes.flatMap((n) => arr(n.children)));
   const roots = isObj(scene) && Array.isArray(scene.nodes) ? scene.nodes : nodes.map((_, i) => i).filter((i) => !children.has(i));
   for (const r of roots) if (typeof r === 'number') visit(r, null, [...IDENTITY_FRAME] as Frame);
+
+  // In the file's node order, each part after the part it sits on.
+  const order: number[] = [];
+  const placed = new Set<number>();
+  while (order.length < parts.length) {
+    let best = -1;
+    for (let k = 0; k < parts.length; k++) {
+      const pa = parts[k].parent;
+      if (placed.has(k) || (pa !== null && !placed.has(pa))) continue;
+      if (best < 0 || nodeOfPart[k] < nodeOfPart[best]) best = k;
+    }
+    order.push(best);
+    placed.add(best);
+  }
+  const at = new Map(order.map((k, n) => [k, n]));
+  const sorted = order.map((k) => ({ ...parts[k], parent: parts[k].parent === null ? null : at.get(parts[k].parent!)! }));
+  parts.splice(0, parts.length, ...sorted);
 
   const asset = json.asset;
   const ownLook = isObj(asset.extras) && isObj(asset.extras.pigmento) && isObj(asset.extras.pigmento.look) ? asset.extras.pigmento.look : null;

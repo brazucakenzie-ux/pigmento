@@ -92,6 +92,7 @@ function FileMenu() {
         <ActionMenuItem id="export" close={close} />
         <ActionMenuItem id="exportAnimation" close={close} />
         <ActionMenuItem id="exportSvg" close={close} />
+        <ActionMenuItem id="exportModel" close={close} />
         <MenuSeparator />
         <ActionMenuItem id="print" close={close} label={t('file.print')} />
         <SubMenu label={t('file.wallpaper')} icon="wallpaper">

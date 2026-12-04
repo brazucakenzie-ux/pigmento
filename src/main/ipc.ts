@@ -33,7 +33,7 @@ import { listShapes, removeShape, saveShape } from './shapes';
 import { listBrushes, removeBrush, saveBrush } from './brushes';
 import { isActing } from './mcp/acting';
 import { ASSET_KINDS, isAssetKind, type OpenedAsset, type OpenedModel } from '@shared/assets';
-import { isModelPath, MODEL_EXTENSIONS, readModelFiles } from './models';
+import { chooseModelPath, isModelPath, MODEL_EXTENSIONS, readModelFiles, writeModelFiles } from './models';
 import {
   TOP_BAR_HEIGHT,
   allowCloseAndClose,
@@ -167,6 +167,31 @@ export function registerIpc(): void {
     if (!isModelPath(p)) throw new Error('Unsupported file type');
     updateSettings({ export: { ...getSettings().export, lastFolder: path.dirname(p) } });
     return readModelFiles(p);
+  });
+
+  ipcMain.handle(IPC.modelSaveDialog, async (e, name: unknown): Promise<{ path: string; format: 'glb' | 'obj' } | null> => {
+    if (isActing(e.sender) || typeof name !== 'string') return null;
+    const base = path.basename(name).replace(/[<>:"/\\|?*]/g, '_') || 'Model';
+    const folder = getSettings().export.lastFolder ?? app.getPath('documents');
+    const res = await dialog.showSaveDialog(senderWindow(e), {
+      title: tm('dialog.saveFile.title'),
+      defaultPath: path.join(folder, base),
+      filters: [
+        { name: tm('filter.glb'), extensions: ['glb'] },
+        { name: tm('filter.obj'), extensions: ['obj'] },
+      ],
+      properties: ['showOverwriteConfirmation'],
+    });
+    if (res.canceled || !res.filePath) return null;
+    updateSettings({ export: { ...getSettings().export, lastFolder: path.dirname(res.filePath) } });
+    return chooseModelPath(res.filePath);
+  });
+
+  ipcMain.handle(IPC.modelWrite, async (_e, rawPath: unknown, main: unknown, side: unknown) => {
+    if (typeof rawPath !== 'string' || typeof side !== 'object' || side === null) throw new Error('Invalid write');
+    const files: Record<string, Uint8Array> = {};
+    for (const [k, v] of Object.entries(side as Record<string, unknown>)) files[k] = bytesArg(v, MAX_WRITE_BYTES);
+    await writeModelFiles(rawPath, bytesArg(main, MAX_WRITE_BYTES), files, atomicWrite);
   });
 
   ipcMain.handle(IPC.modelDropped, async (_e, rawPath: unknown): Promise<OpenedModel | null> => {

@@ -212,6 +212,12 @@ export async function buildModel(raw: RawModel, picture: { w: number; h: number 
     const p = raw.parts[i];
     const parent = p.parent !== null && p.parent < i ? p.parent : null;
     let F = flipFrame(p.frame, k);
+    // A part on a part with a pivot (from Pigmento) is placed from that part's node, which is the pivot's place.
+    const under = parent !== null ? raw.parts[parent].pivot : undefined;
+    if (under) {
+      const pv = flip(under, k);
+      F = frameChain([1, 0, 0, pv[0], 0, 1, 0, pv[1], 0, 0, 1, pv[2]], F);
+    }
     const take = parent !== null ? carried[parent] : null;
     if (take) F = frameChain(take, F);
     const lin: Frame = [F[0], F[1], F[2], 0, F[4], F[5], F[6], 0, F[8], F[9], F[10], 0];

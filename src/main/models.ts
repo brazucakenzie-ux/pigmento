@@ -14,6 +14,33 @@ const MAX_BYTES = 256 * 1024 * 1024;
 const MAX_FILES = 64;
 const SIDE_EXTENSIONS = new Set(['bin', 'mtl', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif']);
 
+/** Model files a Save dialog has just chosen: only these may be written (with their .mtl and pictures beside them). */
+const chosen = new Set<string>();
+
+/** A side file's name: a plain name of a material or picture, in the same folder. */
+const SIDE_NAME = /^[^\\/:*?"<>|]+\.(mtl|png)$/i;
+
+export function chooseModelPath(p: string): { path: string; format: 'glb' | 'obj' } {
+  let at = p;
+  let ext = path.extname(at).slice(1).toLowerCase();
+  if (ext !== 'glb' && ext !== 'obj') {
+    at = `${at}.glb`;
+    ext = 'glb';
+  }
+  chosen.add(at);
+  return { path: at, format: ext as 'glb' | 'obj' };
+}
+
+/** A model's file (chosen by a Save dialog) and the files beside it, written. */
+export async function writeModelFiles(p: string, main: Uint8Array, side: Record<string, Uint8Array>, write: (file: string, bytes: Uint8Array) => Promise<void>): Promise<void> {
+  if (!chosen.has(p)) throw new Error('This file wasn’t chosen to save to');
+  const names = Object.keys(side);
+  if (names.length > MAX_FILES || names.some((n) => !SIDE_NAME.test(n) || n.startsWith('.'))) throw new Error('Invalid file names');
+  for (const n of names) await write(path.join(path.dirname(p), n), side[n]);
+  await write(p, main);
+  chosen.delete(p);
+}
+
 export function isModelPath(p: string): boolean {
   return (MODEL_EXTENSIONS as readonly string[]).includes(path.extname(p).slice(1).toLowerCase());
 }

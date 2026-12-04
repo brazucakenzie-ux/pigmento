@@ -2,6 +2,7 @@ import type { OpenedModel } from '@shared/assets';
 import { parseGltf } from '@engine/io/gltf';
 import { parseObj } from '@engine/io/obj';
 import { buildModel, ModelImportError } from '@engine/io/modelImport';
+import { writeGlb, writeObj } from '@engine/io/modelExport';
 import { engine } from '../state/engine';
 import { showToast } from '../state/store';
 
@@ -22,6 +23,43 @@ export async function importModelFile(): Promise<boolean> {
     return false;
   }
   return file ? importOpenedModel(file) : false;
+}
+
+/** The model piece to export: the one being edited, or the selected one. */
+function modelPieceId(): string | null {
+  const ed = engine.modelEditor;
+  if (ed) return ed.pieceId;
+  const id = engine.anim.selectedId;
+  return id && engine.anim.piece(id)?.model ? id : null;
+}
+
+/** Export model…: the model piece as .glb or .obj (+ .mtl and pictures), as it rests. */
+export async function exportModelFile(): Promise<boolean> {
+  const id = modelPieceId();
+  const piece = id ? engine.anim.piece(id) : null;
+  if (!piece?.model) return false;
+  let where: { path: string; format: 'glb' | 'obj' } | null;
+  try {
+    where = await window.pigmento.files.chooseModelSave(`${piece.name}.glb`);
+  } catch {
+    where = null;
+  }
+  if (!where) return false;
+  const name = where.path.split(/[\\/]/).pop() ?? where.path;
+  const encode = (data: Uint8ClampedArray, w: number, h: number) => engine.codecs.encode('png', w, h, new Uint8ClampedArray(data), 100, 72);
+  try {
+    if (where.format === 'glb') await window.pigmento.files.writeModel(where.path, await writeGlb(piece.model, encode), {});
+    else {
+      const { obj, mtl, pictures } = await writeObj(piece.model, name.replace(/\.obj$/i, ''), encode);
+      const base = obj.match(/^mtllib (.+)$/m)![1];
+      await window.pigmento.files.writeModel(where.path, new TextEncoder().encode(obj), { [base]: new TextEncoder().encode(mtl), ...Object.fromEntries(pictures.map((p) => [p.name, p.bytes])) });
+    }
+  } catch {
+    showToast({ kind: 'error', key: 'error.modelSave', params: { name } });
+    return false;
+  }
+  showToast({ kind: 'info', key: 'notice.modelExported', params: { name } });
+  return true;
 }
 
 /** A model file dropped on the canvas. */

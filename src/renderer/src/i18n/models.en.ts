@@ -69,6 +69,8 @@ export const modelsEn = {
   'error.modelUnsupported': '{name} uses {feature}, which Pigmento can’t read yet.',
   'error.modelMissingFile': '{name} needs {file}, which isn’t in its folder.',
   'error.modelRead': 'Pigmento couldn’t open {name}.',
+  'error.modelSave': 'Pigmento couldn’t export {name}.',
+  'notice.modelExported': 'Exported the model as {name}.',
   'notice.modelImported': 'Imported {name} as a model ({count} parts).',
   'notice.modelImportedScaled': 'Imported {name} as a model ({count} parts), scaled to fit the picture.',
   'notice.modelPicturesMissing': 'Some of {name}’s pictures couldn’t be read, so those parts show their colours only.',
