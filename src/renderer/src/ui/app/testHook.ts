@@ -1,5 +1,6 @@
 import { modelFromShape, type ModelShapeId } from '@engine/model/library';
-import { projectPoint } from '@engine/model/editor/modelCamera';
+import { prepared } from '@engine/model/editor/ModelPaint';
+import { triangulateFace } from '@engine/model/mesh';
 import { brushRegistry } from '@engine/brush/BrushRegistry';
 import { brushPreview } from '@engine/brush/preview';
 import { Selection } from '@engine/doc/Selection';
@@ -396,7 +397,34 @@ export function installTestHook(): void {
     /** Where a model point shows in the model editor's view (CSS px from the view's top left). */
     editorPoint: (x: number, y: number, z: number) => {
       const ed = engine.modelEditor;
-      return ed ? projectPoint(ed.camera, ed.size.w, ed.size.h, [x, y, z]) : null;
+      return ed ? ed.viewPoint([x, y, z]) : null;
+    },
+    /** Where a place on the flat texture (its UV) shows on the model editor's view (CSS px), while it's split. */
+    editorFlatPoint: (u: number, v: number) => engine.modelEditor?.flatPoint(u, v) ?? null,
+    /** The UV of a point on a face of the edited model's first part (in its own space), as it's laid out to paint. */
+    editorUvAt: (x: number, y: number, z: number) => {
+      const part = engine.modelEditor?.model?.parts[0];
+      if (!part) return null;
+      const { mesh } = prepared(part);
+      for (const f of mesh.faces) {
+        if (!f.uv) continue;
+        for (const [i, j, k] of triangulateFace(mesh.points, f)) {
+          const [A, B, C] = [mesh.points[f.v[i]], mesh.points[f.v[j]], mesh.points[f.v[k]]];
+          const sub = (p: readonly number[], q: readonly number[]) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+          const dot = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+          const [v0, v1, v2] = [sub(B, A), sub(C, A), sub([x, y, z], A)];
+          const n = [v0[1] * v1[2] - v0[2] * v1[1], v0[2] * v1[0] - v0[0] * v1[2], v0[0] * v1[1] - v0[1] * v1[0]];
+          if (Math.abs(dot(v2, n)) > 1e-6 * Math.hypot(n[0], n[1], n[2])) continue;
+          const [d00, d01, d11, d20, d21] = [dot(v0, v0), dot(v0, v1), dot(v1, v1), dot(v2, v0), dot(v2, v1)];
+          const den = d00 * d11 - d01 * d01;
+          const b = (d11 * d20 - d01 * d21) / den;
+          const c = (d00 * d21 - d01 * d20) / den;
+          const a = 1 - b - c;
+          if (a < -1e-9 || b < -1e-9 || c < -1e-9) continue;
+          return [a * f.uv[i][0] + b * f.uv[j][0] + c * f.uv[k][0], a * f.uv[i][1] + b * f.uv[j][1] + c * f.uv[k][1]] as [number, number];
+        }
+      }
+      return null;
     },
     /** A pixel of the model editor's view, after a frame (CSS px from its top left). */
     editorPixel: async (x: number, y: number) => {

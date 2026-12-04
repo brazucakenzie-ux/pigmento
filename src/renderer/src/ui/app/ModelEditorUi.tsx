@@ -78,30 +78,34 @@ export function ModelTab() {
       </RibbonGroup>
       {polygons ? (
         <RibbonGroup label={t('group.modelOps')}>
-          <ActionButton id="model.op.extrude" />
           <div className="rb-stack">
+            <ActionButton id="model.op.extrude" variant="small" />
             <ActionButton id="model.op.inset" variant="small" />
             <ActionButton id="model.op.bevel" variant="small" />
-            <ActionButton id="model.op.loopCut" variant="small" />
           </div>
           <div className="rb-stack">
+            <ActionButton id="model.op.loopCut" variant="small" />
             <ActionButton id="model.op.knife" variant="small" />
             <ActionButton id="model.op.merge" variant="small" />
-            <ActionButton id="model.op.split" variant="small" />
           </div>
           <div className="rb-stack">
+            <ActionButton id="model.op.split" variant="small" />
             <ActionButton id="model.op.fill" variant="small" />
             <ActionButton id="model.op.flip" variant="small" />
-            <ActionButton id="model.op.triangulate" variant="small" />
           </div>
-          <ActionButton id="model.op.delete" />
+          <div className="rb-stack">
+            <ActionButton id="model.op.triangulate" variant="small" />
+            <ActionButton id="model.op.delete" variant="small" />
+          </div>
         </RibbonGroup>
       ) : null}
       {polygons ? null : (
         <>
           <RibbonGroup label={t('group.modelMake')}>
-            <ActionButton id="model.extrude" />
-            <ActionButton id="model.spin" />
+            <div className="rb-stack">
+              <ActionButton id="model.extrude" variant="small" />
+              <ActionButton id="model.spin" variant="small" />
+            </div>
           </RibbonGroup>
           <RibbonGroup label={t('group.modelLook')}>
             <div className="rb-stack">
@@ -116,6 +120,9 @@ export function ModelTab() {
           <ActionButton id="model.paint" variant="small" />
           <ActionButton id="model.erasePaint" variant="small" />
           <ActionButton id="model.fillFaces" variant="small" />
+        </div>
+        <div className="rb-stack">
+          <ActionButton id="model.flatTexture" variant="small" />
         </div>
       </RibbonGroup>
       {/* Compact, so the tab fits with painting and polygon editing. */}
@@ -251,7 +258,9 @@ export function ModelEditorFields() {
   const polygons = useUi((s) => s.modelEditor?.polygons ?? null);
   const paint = useUi((s) => s.modelEditor?.paint ?? null);
   const textureSize = useUi((s) => s.modelEditor?.textureSize ?? null);
+  const flat = useUi((s) => s.modelEditor?.flat === true);
   if (draft) return <DraftFields draft={draft} />;
+  if (flat && textureSize === null && (paint || !polygons)) return <span className="opt-hint">{t('model.flatPickPart')}</span>;
   if (paint)
     return (
       <>

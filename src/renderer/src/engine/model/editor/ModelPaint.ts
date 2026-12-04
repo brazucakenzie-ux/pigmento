@@ -119,7 +119,7 @@ const FACING = Math.cos((75 * Math.PI) / 180);
 const unwrapped = new WeakMap<Mesh, { mesh: Mesh; texture: Surface }>();
 
 /** A part laid out ready to paint (worked out once for a part never painted). */
-function prepared(p: Part): { mesh: Mesh; texture: Surface } {
+export function prepared(p: Part): { mesh: Mesh; texture: Surface } {
   if (p.texture && p.mesh.faces.every((f) => f.uv)) return { mesh: p.mesh, texture: p.texture };
   if (!p.texture) {
     let u = unwrapped.get(p.mesh);
@@ -139,6 +139,8 @@ export interface ModelPainterOptions {
   view: PaintView;
   /** Only these faces of this part, or any face of any part. */
   only: { partId: string; faces: ReadonlySet<number> } | null;
+  /** Painting one part's texture laid flat on the view instead: where its texels show (texel units, +0.5 at a texel's middle), both ways. */
+  flat?: { partId: string; toScreen(x: number, y: number): { x: number; y: number }; fromScreen(x: number, y: number): { x: number; y: number } } | null;
 }
 
 /** One stroke (or fill) on a model. */
@@ -156,12 +158,17 @@ export class ModelPainter {
   private color: RGBA = { r: 0, g: 0, b: 0, a: 255 };
   private readonly view: PaintView;
   private readonly onChange: (t: Surface, r: Rect) => void;
+  private readonly flat: ModelPainterOptions['flat'];
+  private readonly only: ModelPainterOptions['only'];
 
   constructor(o: ModelPainterOptions, onChange: (texture: Surface, r: Rect) => void) {
     this.view = o.view;
     this.onChange = onChange;
+    this.flat = o.flat ?? null;
+    this.only = o.only;
+    const one = o.flat?.partId ?? o.only?.partId ?? null;
     const parts = o.model.parts.map((p) => {
-      if (o.only && p.id !== o.only.partId) return p;
+      if (one && p.id !== one) return p;
       const { mesh, texture } = prepared(p);
       const work = texture.snapshot();
       work.beginEdit();
@@ -172,8 +179,9 @@ export class ModelPainter {
     this.working = { ...o.model, parts };
     this.shown = o.pose(this.working);
     const { w, h } = o.view;
-    this.depth = new Float32Array(w * h).fill(Infinity);
-    this.see(o.only);
+    // Flat, nothing hides anything.
+    this.depth = this.flat ? new Float32Array(0) : new Float32Array(w * h).fill(Infinity);
+    if (!this.flat) this.see(o.only);
   }
 
   /** Where every part's triangles are on the view: the depth of what shows, and the painted parts' triangles. */
@@ -262,9 +270,9 @@ export class ModelPainter {
     }
   }
 
-  /** Whether any painted face shows on the view at all. */
+  /** Whether any painted face shows on the view at all (flat: the texture does). */
   get hasTargets(): boolean {
-    return this.seen.length > 0;
+    return this.flat ? this.targets.size > 0 : this.seen.length > 0;
   }
 
   // ---- strokes --------------------------------------------------------------------------------
@@ -299,10 +307,9 @@ export class ModelPainter {
     if (!r || !buffer) return;
     // A pixel's paint reaches texels up to a pixel away (they're sampled between pixels).
     const R = { x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 };
+    if (this.flat) return this.projectFlat(R);
     const { w, ortho } = this.view;
     const px = new Float64Array(4);
-    const erase = this.op === 'erase';
-    const col = this.color;
     for (const s of this.seen) {
       if (s.box.x > R.x + R.w || s.box.y > R.y + R.h || s.box.x + s.box.w < R.x || s.box.y + s.box.h < R.y) continue;
       const T = s.target;
@@ -319,7 +326,6 @@ export class ModelPainter {
       const area2 = (p: [number, number], q: [number, number], x: number, y: number) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
       const corners = [A, B, C];
       let touched: Rect | null = null;
-      const orig = T.orig;
       T.work.forEachTile(
         s.texels,
         (view, sub) => {
@@ -369,38 +375,7 @@ export class ModelPainter {
               const ix = Math.floor(X);
               const iy = Math.floor(Y);
               if (ix < 0 || iy < 0 || ix >= this.view.w || iy >= this.view.h || Z > this.depth[iy * w + ix] + s.tol) continue;
-              sampleSurface(buffer, X, Y, px);
-              const a = px[3] * this.opacity * s.k;
-              const q = Math.round(a * 255);
-              if (q <= T.taken[t]) continue;
-              T.taken[t] = q;
-              // As the texture was, with the stroke over it (or taken out by it).
-              const oi = ((y % TILE_SIZE) * TILE_SIZE + (x % TILE_SIZE)) * 4;
-              const ot = orig.tiles[((y / TILE_SIZE) | 0) * orig.cols + ((x / TILE_SIZE) | 0)];
-              const da = ot ? ot[oi + 3] / 255 : 0;
-              const di = (y - view.oy) * view.stride + (x - view.ox);
-              const d = view.data;
-              if (erase) {
-                if (ot) {
-                  d[di * 4] = ot[oi];
-                  d[di * 4 + 1] = ot[oi + 1];
-                  d[di * 4 + 2] = ot[oi + 2];
-                }
-                d[di * 4 + 3] = Math.round(da * (1 - a) * 255);
-              } else {
-                // The stroke's colour (its pixels may hold others: smudgy brushes), straight alpha.
-                const sr = px[3] > 0 ? px[0] / px[3] : col.r;
-                const sg = px[3] > 0 ? px[1] / px[3] : col.g;
-                const sb = px[3] > 0 ? px[2] / px[3] : col.b;
-                const oa = a + da * (1 - a);
-                const kk = oa > 0 ? (da * (1 - a)) / oa : 0;
-                const tt = oa > 0 ? a / oa : 0;
-                d[di * 4] = sr * tt + (ot ? ot[oi] : 0) * kk;
-                d[di * 4 + 1] = sg * tt + (ot ? ot[oi + 1] : 0) * kk;
-                d[di * 4 + 2] = sb * tt + (ot ? ot[oi + 2] : 0) * kk;
-                d[di * 4 + 3] = Math.round(oa * 255);
-              }
-              touched = grow(touched, x, y);
+              if (this.put(T, view, x, y, X, Y, s.k, px)) touched = grow(touched, x, y);
             }
           }
         },
@@ -411,6 +386,101 @@ export class ModelPainter {
         this.onChange(T.work, touched);
       }
     }
+  }
+
+  /** The flat texture: every texel shown inside view rect R takes the stroke as it is there. */
+  private projectFlat(R: Rect): void {
+    const flat = this.flat!;
+    const T = this.targets.get(flat.partId);
+    if (!T) return;
+    const L = T.layout;
+    const size = L.size;
+    const only = this.only;
+    // The texels under R.
+    const a = flat.fromScreen(R.x, R.y);
+    const b = flat.fromScreen(R.x + R.w, R.y + R.h);
+    const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x)) - 1);
+    const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y)) - 1);
+    const x1 = Math.min(size, Math.ceil(Math.max(a.x, b.x)) + 1);
+    const y1 = Math.min(size, Math.ceil(Math.max(a.y, b.y)) + 1);
+    if (x1 <= x0 || y1 <= y0) return;
+    const px = new Float64Array(4);
+    let touched: Rect | null = null;
+    T.work.forEachTile(
+      { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
+      (view, sub) => {
+        for (let y = sub.y; y < sub.y + sub.h; y++)
+          for (let x = sub.x; x < sub.x + sub.w; x++) {
+            // With faces selected, only their texels (and the room round them).
+            if (only) {
+              const o = L.owner[y * size + x];
+              if (o < 0 || !only.faces.has(L.tris[o].face)) continue;
+            }
+            const p = flat.toScreen(x + 0.5, y + 0.5);
+            if (p.x < R.x || p.y < R.y || p.x >= R.x + R.w || p.y >= R.y + R.h) continue;
+            if (this.put(T, view, x, y, p.x, p.y, 1, px)) touched = grow(touched, x, y);
+          }
+      },
+      true,
+    );
+    if (touched) {
+      T.changed = union(T.changed, touched);
+      this.onChange(T.work, touched);
+    }
+  }
+
+  /**
+   * Texel (x, y) of a texture (written through view) takes the stroke at view point (X, Y), as
+   * much as `k` of it: over the texture as it was (or taking it out). False if it took no more
+   * than it had already.
+   */
+  private put(T: Target, view: { data: Uint8ClampedArray; stride: number; ox: number; oy: number }, x: number, y: number, X: number, Y: number, k: number, px: Float64Array): boolean {
+    sampleSurface(this.buffer!, X, Y, px);
+    const a = px[3] * this.opacity * k;
+    const q = Math.round(a * 255);
+    const t = y * T.layout.size + x;
+    if (q <= T.taken[t]) return false;
+    T.taken[t] = q;
+    const orig = T.orig;
+    const oi = ((y % TILE_SIZE) * TILE_SIZE + (x % TILE_SIZE)) * 4;
+    const ot = orig.tiles[((y / TILE_SIZE) | 0) * orig.cols + ((x / TILE_SIZE) | 0)];
+    const da = ot ? ot[oi + 3] / 255 : 0;
+    const di = ((y - view.oy) * view.stride + (x - view.ox)) * 4;
+    const d = view.data;
+    if (this.op === 'erase') {
+      if (ot) {
+        d[di] = ot[oi];
+        d[di + 1] = ot[oi + 1];
+        d[di + 2] = ot[oi + 2];
+      }
+      d[di + 3] = Math.round(da * (1 - a) * 255);
+      return true;
+    }
+    // The stroke's colour (its pixels may hold others: smudgy brushes), straight alpha.
+    const col = this.color;
+    const sr = px[3] > 0 ? px[0] / px[3] : col.r;
+    const sg = px[3] > 0 ? px[1] / px[3] : col.g;
+    const sb = px[3] > 0 ? px[2] / px[3] : col.b;
+    const oa = a + da * (1 - a);
+    const kk = oa > 0 ? (da * (1 - a)) / oa : 0;
+    const tt = oa > 0 ? a / oa : 0;
+    d[di] = sr * tt + (ot ? ot[oi] : 0) * kk;
+    d[di + 1] = sg * tt + (ot ? ot[oi + 1] : 0) * kk;
+    d[di + 2] = sb * tt + (ot ? ot[oi + 2] : 0) * kk;
+    d[di + 3] = Math.round(oa * 255);
+    return true;
+  }
+
+  /** The face of a part whose place on the texture takes in texel (x, y) (or the room round it), or −1. */
+  faceAtTexel(partId: string, x: number, y: number): number {
+    const T = this.targets.get(partId);
+    if (!T) return -1;
+    const s = T.layout.size;
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    if (tx < 0 || ty < 0 || tx >= s || ty >= s) return -1;
+    const o = T.layout.owner[ty * s + tx];
+    return o < 0 ? -1 : T.layout.tris[o].face;
   }
 
   // ---- fill -----------------------------------------------------------------------------------

@@ -61,6 +61,8 @@ export const modelsEn = {
   'action.modelDelete': 'Delete',
   'action.modelRename': 'Rename',
   'group.modelPaint': 'Paint',
+  'action.modelFlatTexture': 'Flat texture',
+  'model.flatPickPart': 'Select one part to see its texture flat',
   'action.modelPaint': 'Paint',
   'action.modelErasePaint': 'Erase paint',
   'action.modelFillFaces': 'Fill faces',

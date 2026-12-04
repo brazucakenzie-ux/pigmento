@@ -650,3 +650,85 @@ test('painting: strokes land where the faces show, erase back to the colour, fil
   const pid = (await page.evaluate(() => window.__pigmentoTest!.anim())).pieces[0].id;
   expect(await page.evaluate((p) => window.__pigmentoTest!.modelPaint(p), pid)).toEqual([after]);
 });
+
+test('the texture flat: the view splits, painting either half shows on both, the faces’ colours under the paint', async () => {
+  const { page } = h;
+  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  const id = await editBox(page);
+  const ribbon = page.locator('.ribbon');
+  const bar = page.locator('.optionsbar');
+  const host = (await page.locator('.canvas-host').boundingBox())!;
+  const blue = (c: Rgba) => c.b > c.r + 60;
+  const red = (c: Rgba) => c.r > c.b + 60;
+  const key = async (k: string) => {
+    await page.locator('.canvas-host').focus();
+    await page.keyboard.press(k);
+  };
+  // A model point's place on the flat texture, on the page and as a pixel.
+  const flatAt = async (x: number, y: number, z: number) => {
+    const uv = (await page.evaluate(([a, b, c]) => window.__pigmentoTest!.editorUvAt(a, b, c), [x, y, z] as const))!;
+    const p = (await page.evaluate(([u, v]) => window.__pigmentoTest!.editorFlatPoint(u, v), uv))!;
+    return { x: host.x + p.x, y: host.y + p.y, view: p };
+  };
+  const flatPixel = async (x: number, y: number, z: number) => {
+    const p = (await flatAt(x, y, z)).view;
+    return page.evaluate(([a, b]) => window.__pigmentoTest!.editorPixel(a, b), [p.x, p.y] as const);
+  };
+  const drag = async (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 12 });
+    await page.mouse.up();
+  };
+
+  // Flat texture (U): the model moves to the right half, its texture lies on the left with the faces' colours.
+  await key('1');
+  await key('u');
+  await expect(ribbon.getByRole('button', { name: 'Flat texture' })).toHaveAttribute('aria-pressed', 'true');
+  expect((await editor(page))!.flat).toBe(true);
+  const front = await onPage(page, 0, 0, -50);
+  expect(front.x - host.x).toBeGreaterThan(host.width / 2);
+  expect(red(await pixelAt(page, 0, 0, -50))).toBe(true);
+  expect((await flatAt(0, 0, -50)).x - host.x).toBeLessThan(host.width / 2);
+  expect(red(await flatPixel(0, 0, -50))).toBe(true);
+
+  // Painted flat, across the front face's place: the model shows it, live and after.
+  await key('p');
+  const size = bar.getByRole('textbox', { name: 'Size' });
+  await size.fill('16');
+  await size.press('Enter');
+  await drag(await flatAt(-35, 0, -50), await flatAt(35, 0, -50));
+  expect(await steps(page)).toContain('Paint');
+  expect(blue(await flatPixel(0, 0, -50))).toBe(true);
+  expect(blue(await pixelAt(page, 0, 0, -50))).toBe(true);
+  expect(red(await pixelAt(page, 0, 30, -50))).toBe(true);
+
+  // Painted on the model: the flat texture shows it.
+  await drag(await onPage(page, -35, 30, -50), await onPage(page, 35, 30, -50));
+  expect(blue(await flatPixel(0, 30, -50))).toBe(true);
+  expect(red(await flatPixel(0, -30, -50))).toBe(true);
+
+  // Filling the top face's place flat: the model's top is filled, seen from the corner.
+  await key('Alt+p');
+  const top = await flatAt(0, -50, 0);
+  await page.mouse.click(top.x, top.y);
+  expect(await steps(page)).toContain('Fill faces');
+  await key('5');
+  expect(blue(await pixelAt(page, 20, -50, 20))).toBe(true);
+  const painted = (await page.evaluate((pid) => window.__pigmentoTest!.modelPaint(pid), id))![0].painted;
+  expect(painted).toBeGreaterThan(1000);
+
+  // The wheel zooms the flat texture about the pointer; the model stays put.
+  const before = await flatAt(0, 0, -50);
+  const modelBefore = await onPage(page, 0, 0, -50);
+  await page.mouse.move(host.x + 40, host.y + 40);
+  await page.mouse.wheel(0, -300);
+  const after = await flatAt(0, 0, -50);
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(20);
+  expect(await onPage(page, 0, 0, -50)).toEqual(modelBefore);
+
+  // U again: the model has the whole view back.
+  await key('u');
+  expect((await editor(page))!.flat).toBe(false);
+  expect(await page.evaluate(() => window.__pigmentoTest!.editorFlatPoint(0.5, 0.5))).toBeNull();
+});

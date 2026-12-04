@@ -756,7 +756,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - every brush, the eraser and fill
   - painted where you see the faces in the editor
   - kept to the selected faces when some are selected
-- [ ] 9.20 The texture as a picture: open a part's texture to paint it flat while the model updates live; colours and paint together (+ e2e)
+- [x] 9.20 The texture as a picture: open a part's texture to paint it flat while the model updates live; colours and paint together (+ e2e)
 - [ ] 9.21 E2e: a stripe and a number painted on the plane's body, seen from both sides in an export; `npm run check` green; report
 
 **Stop 9E — Other apps and AI assistants**
