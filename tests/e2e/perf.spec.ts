@@ -520,3 +520,90 @@ test('AI assistants: a long stroke at the watch pace adds at most 1.5 s, and the
     await Promise.all(clients.map((c) => c.close().catch(() => undefined)));
   }
 });
+
+/** Ten models at 1080p (spaceship-like hulls, tori, spheres and cones), crossing the picture as they turn, two with spinning parts. */
+async function modelsScene(page: Page): Promise<string[]> {
+  await newImage(page, 1920, 1080);
+  return page.evaluate(() => {
+    const t = window.__pigmentoTest!;
+    t.setTimeline({ length: 48, fps: 24 });
+    const shapes: [string, Record<string, number>][] = [
+      ['box', { width: 160, height: 60, depth: 220 }],
+      ['torus', { width: 200, height: 50, depth: 200, sides: 24, tubeSides: 12 }],
+      ['sphere', { width: 150, height: 150, depth: 150, sides: 24, rings: 12 }],
+      ['cone', { width: 120, height: 200, depth: 120, sides: 24 }],
+      ['cylinder', { width: 100, height: 220, depth: 100, sides: 24 }],
+    ];
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const [shape, params] = shapes[i % shapes.length];
+      const id = t.addModel(shape, params, i % 3 === 0)!;
+      ids.push(id);
+      const x = 160 + (i % 5) * 400;
+      const y = 250 + Math.floor(i / 5) * 500;
+      t.setPieceKey(id, 0, { x, y, tilt: -0.3, turn: i * 0.4 });
+      t.setPieceKey(id, 47, { x: x + 120, y: y - 60, tilt: 0.2, turn: i * 0.4 + 3 });
+    }
+    return ids;
+  });
+}
+
+test('models: the editor draws a 20,000-triangle model at 60 fps while its view turns', async () => {
+  test.setTimeout(120_000);
+  h = await launchApp();
+  const { page } = h;
+  await ready(page);
+  const id = (await page.evaluate(() => window.__pigmentoTest!.addHeavyModel(20_000)))!;
+  await page.evaluate((pid) => window.__pigmentoTest!.selectPiece(pid), id);
+  await page.locator('.canvas-host').focus();
+  await page.keyboard.press('a');
+  await page.locator('.optionsbar').getByRole('button', { name: 'Edit model' }).click();
+  await expect(page.getByRole('tab', { name: 'Model' })).toBeVisible();
+  await page.evaluate(() => window.__pigmentoTest!.editorDrawTimes(5));
+  const times = (await page.evaluate(() => window.__pigmentoTest!.editorDrawTimes(120))).sort((a, b) => a - b);
+  const median = times[Math.floor(times.length / 2)];
+  const p95 = times[Math.floor(times.length * 0.95)];
+  console.warn('model editor, 20,000 triangles, view draw (ms): median', median.toFixed(1), 'p95', p95.toFixed(1));
+  expect(p95).toBeLessThan(16.7);
+  // Turning it by dragging: the window keeps drawing at 60 fps.
+  const host = (await page.locator('.canvas-host').boundingBox())!;
+  await page.mouse.move(host.x + host.width / 2, host.y + host.height / 2);
+  await watchFrames(page);
+  await page.mouse.down({ button: 'right' });
+  for (let i = 0; i < 60; i++) await page.mouse.move(host.x + host.width / 2 + i * 4, host.y + host.height / 2, { steps: 1 });
+  await page.mouse.up({ button: 'right' });
+  const gaps = await frameGaps(page);
+  const gapMedian = gaps[Math.floor(gaps.length / 2)];
+  console.warn('model editor, 20,000 triangles, turning: frame gap (ms) median', gapMedian.toFixed(1), 'frames', gaps.length);
+  expect(gapMedian).toBeLessThan(17.5);
+});
+
+test('models: ten models at 1080p scrub in under 16 ms a frame and play at 24 fps', async () => {
+  test.setTimeout(180_000);
+  h = await launchApp();
+  const { page } = h;
+  await ready(page);
+  expect(await modelsScene(page)).toHaveLength(10);
+  const frames = [...Array(48).keys(), 40, 3, 27, 11, 46, 0];
+  await page.evaluate((f) => window.__pigmentoTest!.renderTimes(f), [1, 2, 3]);
+  const times = (await page.evaluate((f) => window.__pigmentoTest!.renderTimes(f), frames)).sort((a, b) => a - b);
+  const median = times[Math.floor(times.length / 2)];
+  const p95 = times[Math.floor(times.length * 0.95)];
+  console.warn('1080p, 10 models, frame draw (ms): median', median.toFixed(1), 'p95', p95.toFixed(1));
+  expect(p95).toBeLessThan(16);
+  const seen = await playTwoSeconds(page);
+  console.warn('1080p, 10 models, 24 fps playback: frames shown in 2 s', seen);
+  expect(seen).toBeGreaterThanOrEqual(44);
+});
+
+test('models: a 240-frame 1080p MP4 of ten models in under 30 s', async () => {
+  test.setTimeout(180_000);
+  h = await launchApp();
+  const { page } = h;
+  await ready(page);
+  await modelsScene(page);
+  await page.evaluate(() => window.__pigmentoTest!.setTimeline({ length: 240, fps: 24 }));
+  const mp4 = await page.evaluate(() => window.__pigmentoTest!.encodeAnimation('mp4', 240));
+  console.warn('240-frame 1920×1080 MP4 of 10 models (s):', (mp4.ms / 1000).toFixed(1), 'size (KB):', Math.round(mp4.bytes / 1024));
+  expect(mp4.ms).toBeLessThan(30_000);
+});

@@ -434,6 +434,29 @@ export function installTestHook(): void {
       const d = c.getContext('2d')!.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data;
       return { r: d[0], g: d[1], b: d[2], a: d[3] };
     },
+    /** A model of spheres (32 sides, 16 rings) in a grid, at least `triangles` of them, as a piece: its id. */
+    addHeavyModel: (triangles: number) => {
+      const base = modelFromShape('sphere', { width: 60, height: 60, depth: 60, sides: 32, rings: 16 }, { r: 200, g: 60, b: 60, a: 255 }, 'Ball');
+      const one = base.parts[0];
+      const per = one.mesh.faces.reduce((n, f) => n + f.v.length - 2, 0);
+      const count = Math.ceil(triangles / per);
+      const side = Math.ceil(Math.sqrt(count));
+      const parts = Array.from({ length: count }, (_, i) => ({ ...one, id: `ball-${i}`, name: `Ball ${i + 1}`, place: { ...one.place, position: [((i % side) - side / 2) * 70, (Math.floor(i / side) - side / 2) * 70, 0] as [number, number, number] } }));
+      return engine.addModel({ ...base, parts });
+    },
+    /** The model editor's view drawn n times, the view turning a little each time: ms for each. */
+    editorDrawTimes: (n: number) => {
+      const ed = engine.modelEditor;
+      if (!ed) return [];
+      const out: number[] = [];
+      for (let i = 0; i < n; i++) {
+        ed.turnView(0.03, 0);
+        const t0 = performance.now();
+        engine.renderer.render();
+        out.push(performance.now() - t0);
+      }
+      return out;
+    },
     /** A model piece's parts: names, the part each sits on, face counts by sides, colours, texture sizes and painted texels. */
     modelParts: (id: string) => {
       const m = engine.anim.piece(id)?.model;

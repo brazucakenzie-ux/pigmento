@@ -797,7 +797,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
 
 **Stop 9F — Polish and release**
 - [x] 9.26 Accessibility: axe audit of the editor, its panels and dialogs in light, dark and high contrast, and every editor action by keyboard, including selecting and moving by numbers and arrow keys (+ e2e)
-- [ ] 9.27 Performance (+ perf e2e):
+- [x] 9.27 Performance (+ perf e2e):
   - the editor at 60 fps with a 20,000-triangle model
   - 10 models at 1080p scrubbing in under 16 ms a frame
   - a 240-frame 1080p MP4 with models in under 30 s

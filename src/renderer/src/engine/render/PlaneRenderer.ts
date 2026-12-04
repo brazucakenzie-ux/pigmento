@@ -249,6 +249,8 @@ export class PlaneRenderer {
   private batchBuffer: WebGLBuffer | null = null;
   private screenQuad: WebGLBuffer | null = null;
   private textures = new Map<Surface, Texture>();
+  /** The models' vertex data, kept between draws (grown as needed). */
+  private meshBuf = new Float32Array(0);
   /** Painted models' textures, by when they were last drawn. */
   private modelTextures = new Map<Surface, Texture & { used: number }>();
   private modelClock = 0;
@@ -396,6 +398,12 @@ export class PlaneRenderer {
     const tx1 = Math.min(src.cols - 1, Math.floor((r.x + r.w - 1) / TILE_SIZE));
     const ty1 = Math.min(src.rows - 1, Math.floor((r.y + r.h - 1) / TILE_SIZE));
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) t.tiles[ty * src.cols + tx] = undefined as unknown as Tile | null;
+  }
+
+  /** Room for n floats of vertex data (the same buffer each draw; only n of it is sent). */
+  private meshData(n: number): Float32Array {
+    if (this.meshBuf.length < n) this.meshBuf = new Float32Array(Math.max(n, this.meshBuf.length * 2));
+    return this.meshBuf.subarray(0, n);
   }
 
   /** A painted model's texture, up to date; the least lately drawn let go past the budget. */
@@ -593,39 +601,58 @@ export class PlaneRenderer {
     const nInk = sm.ink ? sm.ink.length / 9 : 0;
     if (nTri + nInk === 0) return true;
     // Corners in device pixels times distance, a premultiplied colour (opaque faces, opaque ink), and a UV and light for paint.
-    const data = new Float32Array((nTri + nInk) * 3 * 10);
-    const put = (src: Float32Array, k: number, at: number, c: ArrayLike<number>, uv: ArrayLike<number> | null, tone: number) => {
+    const data = this.meshData((nTri + nInk) * 3 * 10);
+    const [ma, mb, mc, md, me, mf] = [m.a, m.b, m.c, m.d, m.e, m.f];
+    /** Triangle k of src (9 numbers each) as vertices `at` onwards, coloured by cols at k, with its UVs (uvs at k) and light, or none. */
+    const put = (src: Float32Array, k: number, at: number, cols: Uint8ClampedArray, uvs: Float32Array | null, tone: number) => {
+      const a = cols[k * 4 + 3] / 255;
+      const r = (cols[k * 4] / 255) * a;
+      const g = (cols[k * 4 + 1] / 255) * a;
+      const b = (cols[k * 4 + 2] / 255) * a;
       for (let v = 0; v < 3; v++) {
         const i = k * 9 + v * 3;
-        const [x, y, z] = [src[i], src[i + 1], src[i + 2]];
+        const x = src[i];
+        const y = src[i + 1];
+        const z = src[i + 2];
         const o = (at * 3 + v) * 10;
-        data[o] = (m.a * x + m.c * y + m.e) * z;
-        data[o + 1] = (m.b * x + m.d * y + m.f) * z;
+        data[o] = (ma * x + mc * y + me) * z;
+        data[o + 1] = (mb * x + md * y + mf) * z;
         data[o + 2] = z;
-        const a = c[3] / 255;
-        data[o + 3] = (c[0] / 255) * a;
-        data[o + 4] = (c[1] / 255) * a;
-        data[o + 5] = (c[2] / 255) * a;
+        data[o + 3] = r;
+        data[o + 4] = g;
+        data[o + 5] = b;
         data[o + 6] = a;
-        if (uv) {
-          data[o + 7] = uv[v * 2];
-          data[o + 8] = uv[v * 2 + 1];
+        if (uvs) {
+          data[o + 7] = uvs[k * 6 + v * 2];
+          data[o + 8] = uvs[k * 6 + v * 2 + 1];
           data[o + 9] = tone;
+        } else {
+          data[o + 7] = 0;
+          data[o + 8] = 0;
+          data[o + 9] = 1;
         }
       }
     };
-    // Plain triangles first, then each texture's together, to draw each lot with its texture.
-    const order = [...Array(nTri).keys()].sort((a, b) => sm.triTex[a] - sm.triTex[b] || a - b);
+    // Plain triangles first, then each texture's together, to draw each lot with its texture (in order within each).
     const runs: { tex: number; from: number; count: number }[] = [];
-    order.forEach((k, at) => {
-      const tex = sm.triTex[k];
-      put(sm.tris, k, at, sm.colors.subarray(k * 4, k * 4 + 4), tex >= 0 ? sm.uvs.subarray(k * 6, k * 6 + 6) : null, sm.tones[k]);
-      const last = runs[runs.length - 1];
-      if (last && last.tex === tex) last.count++;
-      else runs.push({ tex, from: at, count: 1 });
-    });
+    const nTex = sm.textures.length;
+    if (!nTex) {
+      for (let k = 0; k < nTri; k++) put(sm.tris, k, k, sm.colors, null, 1);
+      if (nTri) runs.push({ tex: -1, from: 0, count: nTri });
+    } else {
+      const counts = new Int32Array(nTex + 1);
+      for (let k = 0; k < nTri; k++) counts[sm.triTex[k] + 1]++;
+      const starts = new Int32Array(nTex + 1);
+      for (let t = 1; t <= nTex; t++) starts[t] = starts[t - 1] + counts[t - 1];
+      for (let t = 0; t <= nTex; t++) if (counts[t]) runs.push({ tex: t - 1, from: starts[t], count: counts[t] });
+      const next = starts.slice();
+      for (let k = 0; k < nTri; k++) {
+        const tex = sm.triTex[k];
+        put(sm.tris, k, next[tex + 1]++, sm.colors, tex >= 0 ? sm.uvs : null, sm.tones[k]);
+      }
+    }
     if (sm.ink) {
-      for (let k = 0; k < nInk; k++) put(sm.ink, k, nTri + k, sm.inkColors.subarray(k * 4, k * 4 + 4), null, 1);
+      for (let k = 0; k < nInk; k++) put(sm.ink, k, nTri + k, sm.inkColors, null, 1);
       runs.push({ tex: -1, from: nTri, count: nInk });
     }
     const where = sm.bounds ? rectIntersect(area, sm.bounds) : null;
