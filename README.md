@@ -2,7 +2,7 @@
 
 > *Paint simply. Create boldly.*
 
-Pigmento is a painting app for Windows 11 with the classic Paint layout. It also has layers, more than 150 editable shapes, 50 brushes with a brush designer, live adjustments and filters, and animation, for when you want them.
+Pigmento is a painting app for Windows 11 with the classic Paint layout. It also has layers, more than 150 editable shapes, 50 brushes with a brush designer, live adjustments and filters, animation and 3D models, for when you want them.
 
 ![Pigmento with a row of strokes from its brush library](docs/screenshots/brushes.png)
 
@@ -19,7 +19,8 @@ Pigmento is a painting app for Windows 11 with the classic Paint layout. It also
 - **Animation:** cut a piece out of a layer and move, turn, stretch, skew and fade it with keyframes, with easing, curved motion paths and a movable pivot. You can also draw frame by frame with onion skin, on a layer or on a piece (so it can flap, flicker or blink while it moves). A timeline shows it all, and it exports as an animated GIF or an MP4 video.
 - **Pieces in 3D:** tilt and turn a piece like a sheet of paper in front of a camera, shade it by a light, and paint on it wherever it is. Hinge pieces edge to edge and fold them into boxes. Tile pieces into scrolling backgrounds that can start off the canvas, and pan or push the camera so near things pass faster than far ones.
 - **Paths, trails and loops:** send a piece along a path you draw, facing the way it goes, and draw the path on or erase it behind the piece as it travels. Pieces leave trails: smoke, a comet's tail, sparks, speed lines or fading copies of themselves. A layer's drawings and a piece's moves loop for as long as the timeline runs, and wheels and fans spin forever, fitted so a looping GIF never jumps.
-- **AI assistants:** any AI assistant that speaks the Model Context Protocol (Claude, Copilot in VS Code, Cursor and others) can use Pigmento while you watch. It can look at the picture, paint, edit, animate and export. Each change is an undo step of its own, Settings → AI assistants decides what assistants may do, and one shortcut stops them. The [tool reference](docs/mcp.md) lists all 41 tools.
+- **3D models:** build low-poly models from shapes, extruded and spun outlines, and face-by-face polygon editing (extrude, inset, bevel, loop cut, mirrored edits). Paint on them with any brush, on the model or on its texture laid flat beside it, and animate them like any piece, with parts that move or spin on their own. Models come in from Blender and other apps as glTF or OBJ, and go back out the same way.
+- **AI assistants:** any AI assistant that speaks the Model Context Protocol (Claude, Copilot in VS Code, Cursor and others) can use Pigmento while you watch. It can look at the picture, paint, edit, animate, build and paint 3D models, and export. Each change is an undo step of its own, Settings → AI assistants decides what assistants may do, and one shortcut stops them. The [tool reference](docs/mcp.md) lists all 43 tools.
 - **View aids:** zoom, rulers, gridlines and pixel grid, guides and snapping, turning the view, and a reference image.
 - **Made for everyone:** keyboard-friendly throughout (F6 moves between regions), with customisable shortcuts and an adjustable interface size. There are six themes, each in light and dark, including high contrast, and the app passes an automated WCAG 2.1 AA check.
 - **Safe with your work:** autosave and recovery, plain-language errors, a log for problems, and checks before pictures too big for memory.
@@ -29,6 +30,8 @@ Pigmento is a painting app for Windows 11 with the classic Paint layout. It also
 | ![The Shapes tab and its gallery](docs/screenshots/shapes.png) | ![The Brush Designer's dynamics](docs/screenshots/brush-designer.png) |
 | ![A drop shadow previewed live](docs/screenshots/effects.png) | ![A piece moving along its path, retimed on the timeline](docs/screenshots/animation.png) |
 | ![A shaded box folded from six hinged pieces, turned in 3D with the Perspective plane tool](docs/screenshots/pieces-3d.png) | ![A rocket following a drawn path and leaving smoke, the path erased behind it, and a windmill turning](docs/screenshots/trails.png) |
+
+![The model editor painting a low-poly plane: its body's texture flat on the left, the plane on the right, a stripe and a 7 on its side](docs/screenshots/models.png)
 
 ![An AI assistant painting a scene through MCP: its name in the title bar, its undo steps and Assistant activity](docs/screenshots/assistants.png)
 

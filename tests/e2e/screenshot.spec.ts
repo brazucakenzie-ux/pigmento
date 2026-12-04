@@ -963,3 +963,74 @@ test('capture assistants', async () => {
     await h.close();
   }
 });
+
+test('capture models', async () => {
+  test.skip(!process.env.PIGMENTO_SCREENSHOT, 'Set PIGMENTO_SCREENSHOT=1 to capture screenshots');
+  const out = process.env.PIGMENTO_SCREENSHOT_DIR ?? path.resolve('test-results');
+  const h = await launchApp();
+  const { page } = h;
+  const clients: Client[] = [];
+  try {
+    await ready(page);
+    await page.getByRole('tab', { name: 'View' }).click();
+    await page.getByRole('button', { name: 'Light' }).click();
+    await page.getByRole('tab', { name: 'Home' }).click();
+    // A low-poly plane, built and painted (a stripe on both sides, a number by the nose).
+    const client = await connectStdio(h, clients, 'AI assistant');
+    const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args });
+    await setAssistants(h, { pace: 'instant' });
+    const made = await call('make_model', { shape: 'box', params: { width: 10, height: 10, depth: 10 }, name: 'Plane' });
+    const plane = (made.structuredContent as { model: string }).model;
+    const box = (made.structuredContent as { parts: { id: string }[] }).parts[0].id;
+    // A point on the body's right side, `deg` degrees up round it from level, at z (just under its 10 flat sides).
+    const radius = (z: number) => {
+      const pts = [[-140, 0], [-120, 20], [-40, 30], [80, 20], [140, 0]];
+      for (let i = 0; i + 1 < pts.length; i++) if (z >= pts[i][0] && z <= pts[i + 1][0]) return (pts[i][1] + ((z - pts[i][0]) / (pts[i + 1][0] - pts[i][0])) * (pts[i + 1][1] - pts[i][1])) * Math.cos(Math.PI / 10) * 0.97;
+      return 0;
+    };
+    const on = (deg: number, z: number) => [radius(z) * Math.cos((deg * Math.PI) / 180), -radius(z) * Math.sin((deg * Math.PI) / 180), z];
+    const stripe = [-110, -70, -30, 10, 50, 85].map((z) => on(-4, z));
+    await call('edit_model', {
+      model: plane,
+      changes: [
+        { do: 'add_profile', kind: 'spin', plane: 'side', outline: [[-140, 0], [-120, -20], [-40, -30], [80, -20], [140, 0]], axis: 'horizontal', sides: 10, color: '#d7263d', name: 'Body' },
+        { do: 'add_profile', kind: 'extrude', plane: 'top', outline: [[20, -40], [170, -15], [170, 5], [20, 20]], depth: 6, position: [0, 4, 0], mirror: true, color: '#1e88e5', name: 'Wing' },
+        { do: 'add_profile', kind: 'extrude', plane: 'side', outline: [[95, -20], [135, -20], [135, -75], [118, -75]], depth: 4, color: '#d7263d', name: 'Fin' },
+        { do: 'delete_part', part: box },
+        { do: 'set_part', part: 'Body', textureSize: 1024 },
+        { do: 'paint', part: 'Body', view: 'perspective', stroke: stripe, size: 6, color: '#ffffff' },
+        { do: 'paint', part: 'Body', view: 'perspective', stroke: [on(48, -104), on(48, -80), on(14, -92)], size: 4, color: '#1d1b2b' },
+        { do: 'fill', part: 'Fin', faces: 'all', color: '#ffc914' },
+      ],
+    });
+    await call('set_keyframe', { piece: plane, frame: 1, x: 640, y: 400, tilt: -15, turn: -60 });
+    await Promise.all(clients.splice(0).map((c) => c.close().catch(() => undefined)));
+    // The panels tidied: the timeline hidden, the assistants' panels folded.
+    if (await page.locator('.timeline').isVisible()) await page.keyboard.press('Control+Shift+t').catch(() => undefined);
+    const panel = page.locator('.sidepanel, aside').first();
+    for (const name of ['History', 'Assistant activity']) {
+      const head = panel.getByRole('button', { name, exact: true }).first();
+      if ((await head.getAttribute('aria-expanded')) === 'true') await head.click();
+    }
+    // Its editor, split: the body's texture flat on the left, the plane on the right, being painted.
+    await page.locator('.canvas-host').focus();
+    await page.keyboard.press('a');
+    await page.locator('.optionsbar').getByRole('button', { name: 'Edit model' }).click();
+    await page.getByRole('list', { name: 'Parts' }).getByRole('button', { name: 'Body' }).click();
+    await page.locator('.canvas-host').focus();
+    if (await page.locator('.timeline').isVisible()) await page.locator('.ribbon').getByRole('button', { name: 'Timeline' }).click();
+    await page.getByRole('list', { name: 'Parts' }).getByRole('button', { name: 'Body' }).click();
+    await page.locator('.canvas-host').focus();
+    for (const k of ['5', 'u', 'f', 'p']) await page.keyboard.press(k);
+    const host = (await page.locator('.canvas-host').boundingBox())!;
+    await page.mouse.move(host.x + host.width * 0.75, host.y + host.height * 0.5);
+    await page.mouse.wheel(0, -150);
+    await page.mouse.move(host.x + host.width * 0.7, host.y + host.height * 0.47);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, 'models.png') });
+    console.warn('errors:', JSON.stringify(h.errors));
+  } finally {
+    await Promise.all(clients.map((c) => c.close().catch(() => undefined)));
+    await h.close();
+  }
+});

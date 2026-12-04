@@ -312,6 +312,65 @@ A piece can have drawings too, so it changes as it moves, or as it stays put: a 
 - **Animated GIF:** plays everywhere, up to 256 colours a frame, and can be see-through.
 - **MP4 video:** smaller files in full colour, up to 4096 × 2304 pixels.
 
+## 3D models
+
+A model is a piece made of solid 3D parts: a plane, a spaceship, a house. It's drawn shaded by the picture's light, from whatever side faces the camera, and it animates like any piece: keyframes (tilt and turn show its sides), paths, trails and spin all work. Build it from shapes and outlines, shape it face by face, paint on it, and bring models in from other apps or send yours out.
+
+### Making a model
+
+- **Model…** (Animate tab) makes one from a shape: box, wedge, pyramid, prism, cylinder, cone, sphere, torus or plane. Choose its sizes, sides, colour and ink (an outline round its edges) and **Make**. It goes on the active pixels layer, or a new one.
+- **File → Import 3D model…**, or dropping a `.glb`, `.gltf` or `.obj` file on the picture, brings in a model from another app (see [Other apps](#other-apps)).
+- Select a model with the Animate tool and its options bar has **Edit model**; double-clicking it does the same.
+
+### The model editor
+
+The editor opens over the picture with the model alone in a view of its own. While it's open, the ribbon has just the **Model** tab, the side panel lists the model's **Parts**, and the options bar shows what's selected. **Done** or Esc goes back to the picture. Every change is an undo step, and they stay in the picture's history.
+
+- **Turn the view:** right-drag (Alt+drag while painting), or 4, 6, 8 and 2 to turn it 15° at a time.
+- **Slide and zoom:** middle-drag (or Space+drag) slides it; the wheel, or + and −, zooms.
+- **Views:** 1 front, 3 side, 7 top and 5 perspective. Front, side and top are straight on, with no perspective. F fits the selected parts (or the whole model) in the view.
+- The grid lies on the ground, or facing you in a straight-on view; moves snap to it.
+
+### Parts
+
+- **Add part** puts a shape from the library in the model. **Duplicate** (Ctrl+D), **Delete** and **Rename** (F2) work on the selected parts. Click a part to select it (Shift adds), or pick it in the Parts panel; ] and [ select the next and previous part, and } and { add them.
+- **Move** (W), **Turn** (E) and **Scale** (R) switch the gizmo on the selected part: drag its arrows, rings or boxes. Moves snap to the grid and to other parts' sides (**Snap**); hold Ctrl to drag freely. The options bar has the part's exact numbers, and the arrow keys nudge it a grid step (Shift: five, Ctrl: one pixel).
+- **Colour** (options bar) colours the part, **Mirror** shows it again mirrored across the model's middle (wings, both sides at once), and **Ink** draws an outline round the model's edges.
+- A part can sit on another and move with it. Its **Pivot** is the point it turns about; key its place at a frame, or give it **Spin** (a propeller), and it gets a row under the model in the timeline.
+
+### Outlines: Extrude and Spin
+
+- **Extrude** makes a part from an outline, as thick as you say: click its corners in the view (Front, Side or Top), and press Enter or click the first corner again. Backspace takes back a corner. **Bevel** cuts its edges.
+- **Spin** turns a half-outline round an axis (upright or across), with as many sides and as far round as you choose: a bottle, a vase, a plane's body.
+- Either can take the outline of a shape or pen path on a shapes layer instead.
+- A part made this way remembers its outline and settings, so you can change its thickness, bevel, sides or angle later.
+
+### Polygons
+
+**Edit polygons** (Tab, with the view focused) edits the selected part's **Points** (Alt+1), **Edges** (Alt+2) or **Faces** (Alt+3). Esc goes back to whole parts.
+
+- **Selecting:** click (Shift adds or takes out), drag on empty space for a box, Alt+click for a loop, Ctrl+A for all. Only what you can see is picked, unless **X-ray** (Alt+Z) is on. ] and [ pick the next and previous one by keyboard.
+- **Mirror edits** works on both halves of a part at once: each point, edge or face takes its twin across the part's middle with it.
+- **Moving:** the gizmo, the numbers and the arrow keys move, turn and scale what's selected.
+- **Operations**, each with its own key: **Extrude** (Ctrl+E), **Inset** (I), **Bevel** (Ctrl+B), **Loop cut** (Ctrl+R), **Knife** (K), **Merge** (M), **Split** (Y), **Fill** a hole (Alt+F), **Delete** (X or Delete), **Flip** (Shift+N) and **Triangulate** (Ctrl+T). Each happens at once; change its amount in the options bar, and it's done again in its place.
+- **Face colour** (options bar) colours the selected faces, and **Same colour** (Shift+G) selects every face of the same colour.
+- A library or outline part edited this way becomes a plain mesh: its sizes or outline settings go (undo brings them back).
+
+### Painting on a model
+
+- **Paint** (P), **Erase paint** (Shift+P) and **Fill faces** (Alt+P) in the Model tab paint on the model with the Brush's or the Eraser's brush and options, which show in the options bar. The left button paints colour 1, the right colour 2, and [ and ] change the brush's size. Alt+drag turns the view while you paint.
+- Strokes land where you see the model, running over the edges between faces. Faces seen nearly edge-on take less, and nothing reaches what's hidden behind another part: paint a part from a side where you can see it.
+- With faces selected (Edit polygons), paint stays on them. **Fill faces** paints the face you click (or every selected face) all over.
+- Paint lies over the faces' colours, so **Erase paint** shows them again. Each part has its own texture for its paint: **Texture** (options bar) sets how fine it is, from 256 to 4096 pixels across. It stays with the faces when you edit the part.
+- **Flat texture** (U) splits the view: the selected part's texture lies flat on the left (its faces in their colours, with their outlines), and the model is on the right. Paint on either and both show it at once. The wheel zooms the flat texture, and the middle button slides it.
+
+### Other apps
+
+- **Importing:** File → **Import 3D model…** (or drop the file on the picture) adds a glTF (`.glb`, or `.gltf` with its `.bin` and pictures beside it) or OBJ (`.obj` with its `.mtl` and pictures) to the picture as a model. Each object becomes a part (keeping which sits on which), its materials become colours, and its pictures become paint. Other apps cut faces into triangles; flat ones come back as one polygon.
+- **Sizes:** 100 pixels are a metre both ways. A model that would come out tiny, or bigger than the picture, is scaled to fit.
+- **Exporting:** File → **Export model…** writes the selected (or open) model as `.glb`, or `.obj` with its `.mtl` and pictures beside it, as it rests (without its moves). Other apps show the paint with the faces' colours under it, and a `.glb` opens in Pigmento again exactly as it was.
+- **Limits:** a model can have 256 parts and 50,000 triangles, and a picture 200,000 triangles in all. Compressed glTF (Draco or meshopt) can't be read yet.
+
 ## Image
 
 The Image tab resizes the picture or the canvas, crops, rotates and flips, and inverts colours. **Resize** (Ctrl+W) keeps the proportions while "Keep aspect ratio" is ticked, and lets you choose how pixels are resampled.
@@ -335,7 +394,7 @@ File → Settings (Ctrl+Alt+S) has three pages:
 
 ## AI assistants
 
-An AI assistant can use Pigmento the way you do, through the Model Context Protocol (MCP). It looks at your picture, then paints, edits, animates and saves, in the window you have open, while you watch. It works with any MCP client, such as Claude Desktop, Claude Code, VS Code and Cursor. Pigmento has no assistant of its own: you connect the one you use.
+An AI assistant can use Pigmento the way you do, through the Model Context Protocol (MCP). It looks at your picture, then paints, edits, animates, builds and paints 3D models, and saves, in the window you have open, while you watch. It works with any MCP client, such as Claude Desktop, Claude Code, VS Code and Cursor. Pigmento has no assistant of its own: you connect the one you use.
 
 ### Connecting an assistant
 
@@ -355,7 +414,7 @@ Some clients connect by a URL instead. For them, turn on **Let assistants connec
 Each kind of thing has its own setting: **Allowed**, **Ask each time** or **Not allowed**. All are Allowed at first.
 
 - **Look at pictures:** picture info, and images of the picture, a layer, a region or a frame.
-- **Draw and edit:** layers, selections, painting, effects, the image and animation.
+- **Draw and edit:** layers, selections, painting, effects, the image, animation and 3D models.
 - **Open, save and export files:** anywhere, or, with **Only open, save and export files in one folder**, only there.
 - **New, close and switch pictures.**
 - **Change Pigmento's settings:** the theme, the view and the rest.
@@ -402,6 +461,12 @@ These are the defaults; F1 always shows the current ones.
 | Previous, next keyframe | Shift+, and Shift+. |
 | Move a keyframe (or a trim or speed key) a frame, in the timeline | Alt+Left, Alt+Right on its diamond |
 | Make a looping layer's last drawing longer or shorter, in the timeline | Left, Right on the loop's end |
+| Model editor: Edit polygons; Points, Edges, Faces | Tab (view focused); Alt+1, Alt+2, Alt+3 |
+| Model editor: Move, Turn, Scale | W, E, R |
+| Model editor: Front, Side, Top, Perspective view; fit | 1, 3, 7, 5; F |
+| Model editor: turn the view 15°; zoom | 4, 6, 8, 2; + and − |
+| Model editor: select the next, previous part (or point, edge or face); add it | ], [; }, { |
+| Model editor: Paint, Erase paint, Fill faces; Flat texture | P, Shift+P, Alt+P; U |
 | Keyboard shortcuts | F1 |
 | Move between the ribbon, options bar, picture, side panel and status bar | F6, Shift+F6 |
 

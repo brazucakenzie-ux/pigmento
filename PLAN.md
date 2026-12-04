@@ -801,5 +801,5 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - the editor at 60 fps with a 20,000-triangle model
   - 10 models at 1080p scrubbing in under 16 ms a frame
   - a 240-frame 1080p MP4 with models in under 30 s
-- [ ] 9.28 User guide (models, the editor, painting, import and export), README feature and screenshot, CHANGELOG 1.5.0, version 1.5.0, and third-party notices for anything bundled
+- [x] 9.28 User guide (models, the editor, painting, import and export), README feature and screenshot, CHANGELOG 1.5.0, version 1.5.0, and third-party notices for anything bundled
 - [ ] 9.29 `npm run check` green, installer rebuilt and smoke-tested; final report listing every 1.5.0 feature with its status; then, after asking, tag `v1.5.0` and publish the release
