@@ -103,6 +103,17 @@ export class PolygonEdit {
   }
 
   /** Select \`ids\` (with Shift: add them, or take them out if they're all in already). */
+  /** The next (dir 1) or previous (−1) point, edge or face after the last selected: alone, or added (selecting by keyboard). */
+  step(dir: 1 | -1, add: boolean): void {
+    const p = this.part();
+    const n = p ? this.count(p.mesh) : 0;
+    if (!p || !n) return;
+    const last = this.ids.length ? this.ids[this.ids.length - 1] : dir > 0 ? -1 : 0;
+    const next = (((last + dir) % n) + n) % n;
+    if (add && this.ids.includes(next)) return;
+    this.select([next], add);
+  }
+
   select(ids: readonly number[], add = false): void {
     const p = this.part();
     if (!p) return;

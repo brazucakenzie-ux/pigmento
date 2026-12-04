@@ -561,6 +561,33 @@ export class ModelEditor {
 
   // ---- the view ---------------------------------------------------------------------------
 
+  /** Turn the view by keyboard: round the upright (yaw) and over (pitch), radians. */
+  turnView(yaw: number, pitch: number): void {
+    const limit = (89.5 * Math.PI) / 180;
+    this.camera = { ...this.camera, yaw: this.camera.yaw - yaw, pitch: Math.max(-limit, Math.min(limit, this.camera.pitch + pitch)), ortho: false };
+    this.changed();
+  }
+
+  /** Zoom the view about its middle (keyboard). */
+  zoomView(factor: number): void {
+    this.camera = zoomAt(this.camera, this.w, this.h, factor, this.w / 2, this.h / 2);
+    this.changed();
+  }
+
+  /** Select the next (or previous) part, or point, edge or face while editing polygons: alone, or added (keyboard). */
+  stepSelection(dir: 1 | -1, add: boolean): void {
+    if (this.poly) {
+      this.poly.step(dir, add);
+      return;
+    }
+    const m = this.model;
+    if (!m?.parts.length) return;
+    const ids = m.parts.map((p) => p.id);
+    const last = this.selected.length ? ids.indexOf(this.selected[this.selected.length - 1]) : dir > 0 ? -1 : 0;
+    const next = ids[(((last + dir) % ids.length) + ids.length) % ids.length];
+    this.select(add ? (this.selected.includes(next) ? this.selected : [...this.selected, next]) : [next]);
+  }
+
   setView(name: ModelViewName): void {
     this.camera = namedView(this.camera, name);
     this.changed();

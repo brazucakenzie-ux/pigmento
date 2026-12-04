@@ -687,6 +687,10 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - **Size** (agreed: "1 px = 1 cm, fit if extreme"): 100 px a metre both ways, so an exported model imports back the same; only a model that would come out tiny or bigger than the picture is scaled to fit.
   - **AI tools** (agreed: "Two new tools"): `make_model` and `edit_model` (parts, placing, colours, polygon operations, painting); seeing a model from any side goes into `get_picture_image`, importing into `open_file` and exporting into `export_image`, making 43 tools.
   - **Validator** (agreed: "Yes, test-only"): the Khronos glTF Validator (npm `gltf-validator`) checks exported files in the tests, as a dev dependency never bundled.
+- **Polish and release** (agreed for 9F on 2026-12-04: "Yes, as proposed"): an axe audit of the editor and every editor action by keyboard; the three performance budgets as planned (made fast enough if missed, not lowered); a user guide chapter on models, the editor, painting and import/export; README, CHANGELOG and welcome tour mentions; version 1.5.0; installers rebuilt and smoke-tested.
+  - **README picture** (agreed: "The editor, painting"): the model editor split, a plane's texture flat on the left and the plane being painted on the right.
+  - **Releasing** (the user, 2026-12-04: "i give you permission to tag and publish without asking"): tag `v1.5.0` and publish the release once everything is green, without asking first.
+  - **This PC** (agreed: "Yes, once it's closed"): update the installed Pigmento to 1.5.0 when it isn't running (never closing it), and check it opens.
 - **AI assistants** (proposed for 9E): tools to make and edit models, kept few. Since 1.4.1, assistants have 41 tools, already one over Cursor's long-documented 40.
 - **Left out of 1.5.0** (proposed):
   - Bones and skinning (characters that bend), smooth (subdivision) surfaces and sculpting, and cutting one part with another (booleans).
@@ -792,7 +796,7 @@ Decisions (agreed with the user on 2026-12-01; the rest proposed, to agree at th
   - Files Pigmento writes for a model's export are chosen by the Save dialog, with its .mtl and pictures named after it beside it.
 
 **Stop 9F — Polish and release**
-- [ ] 9.26 Accessibility: axe audit of the editor, its panels and dialogs in light, dark and high contrast, and every editor action by keyboard, including selecting and moving by numbers and arrow keys (+ e2e)
+- [x] 9.26 Accessibility: axe audit of the editor, its panels and dialogs in light, dark and high contrast, and every editor action by keyboard, including selecting and moving by numbers and arrow keys (+ e2e)
 - [ ] 9.27 Performance (+ perf e2e):
   - the editor at 60 fps with a 20,000-triangle model
   - 10 models at 1080p scrubbing in under 16 ms a frame
