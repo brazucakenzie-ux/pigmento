@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { EASINGS, type Easing } from '@engine/anim/interpolate';
 import type { KeyChange } from '@engine/anim/piece';
 import { LOOP_MODES, MAX_FPS, MAX_FRAMES, MIN_FPS, type LoopMode } from '@engine/anim/timeline';
@@ -843,7 +844,9 @@ export function Timeline() {
     let latest = start;
     const move = (ev: PointerEvent) => {
       latest = Math.min(480, Math.max(120, start - (ev.clientY - startY)));
-      setHeight(latest);
+      // Applied at once, before the frame is laid out: left waiting, React applied it while the
+      // picture was being resized, which resized it again in the same frame (a flicker).
+      flushSync(() => setHeight(latest));
     };
     const up = () => {
       el.removeEventListener('pointermove', move);

@@ -416,7 +416,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     el.appendChild(this.renderer.viewCanvas);
     el.appendChild(this.overlay.canvas);
     this.input = new InputController(this, this.overlay.canvas);
-    this.resizeObserver = new ResizeObserver(() => this.layout());
+    this.resizeObserver = new ResizeObserver(() => this.resized());
     this.resizeObserver.observe(el);
     this.watchDpr();
     this.layout();
@@ -431,6 +431,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.viewFrame);
     window.clearInterval(this.antsTimer);
     this.renderer.viewCanvas.remove();
     this.overlay.canvas.remove();
@@ -446,9 +447,10 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
   private onDprChange = (): void => {
     // Moving to a monitor with a different scale: re-create backing stores for sharpness.
     this.watchDpr();
-    this.layout();
+    this.resized();
   };
 
+  /** Size the canvases to the area holding them (which clears them) and tell the view. */
   private layout(): void {
     if (!this.host) return;
     const r = this.host.getBoundingClientRect();
@@ -457,8 +459,30 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     this.overlay.resize(r.width, r.height, dpr);
     this.view.setViewport(r.width, r.height);
     this._modelEditor?.resize(r.width, r.height);
-    this.emitView();
-    this.requestRender();
+  }
+
+  /** A view change waiting for the next frame to reach the UI. */
+  private viewFrame = 0;
+
+  /**
+   * The canvas area changed size: the window, or the timeline's or the panels' edge being
+   * dragged. Sizing the canvases clears them, so they're drawn again at once; waiting for the
+   * next frame showed the cleared (black) canvas at every step of a drag. The UI hears of the
+   * new view in the next frame: React rendering inside the observer can apply other waiting
+   * updates and change the layout again in the same frame (the browser's "ResizeObserver loop"
+   * error, with the canvases left a step behind).
+   */
+  private resized(): void {
+    if (!this.host) return;
+    this.layout();
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.renderFrame();
+    if (!this.viewFrame)
+      this.viewFrame = requestAnimationFrame(() => {
+        this.viewFrame = 0;
+        this.emitView();
+      });
   }
 
   setTheme(theme: Partial<Theme>, overlay: Partial<OverlayTheme>): void {
@@ -473,15 +497,20 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      this.renderer.interactive = this.input?.isBusy ?? false;
-      const t0 = performance.now();
-      this.renderer.render();
-      this.renderOverlay();
-      this.perf.frame(t0, performance.now());
-      // After interaction ends, redraw once at full downscale quality.
-      window.clearTimeout(this.settleTimer);
-      if (this.renderer.interactive) this.settleTimer = window.setTimeout(() => this.requestRender(), 160);
+      this.renderFrame();
     });
+  }
+
+  /** Draw the view and the overlay now. */
+  private renderFrame(): void {
+    this.renderer.interactive = this.input?.isBusy ?? false;
+    const t0 = performance.now();
+    this.renderer.render();
+    this.renderOverlay();
+    this.perf.frame(t0, performance.now());
+    // After interaction ends, redraw once at full downscale quality.
+    window.clearTimeout(this.settleTimer);
+    if (this.renderer.interactive) this.settleTimer = window.setTimeout(() => this.requestRender(), 160);
   }
 
   private settleTimer = 0;
