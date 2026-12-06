@@ -17,6 +17,7 @@ export default registerTool({
     { key: 'sampleAll', type: 'toggle', labelKey: 'opt.sampleAll', default: false },
   ],
   cursor: () => 'crosshair',
+  contextMenu: () => true,
   pointerDown(ctx, e) {
     const o = ctx.options('wand');
     const { mode } = selectionModeFor(ctx, 'wand', e);

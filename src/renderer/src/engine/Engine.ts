@@ -257,6 +257,8 @@ export interface EngineEvents {
   animation: AnimationInfo;
   /** The model editor opened, closed, or what it shows changed. */
   modelEditor: ModelEditorInfo | null;
+  /** Open the picture's right-click menu here (window coordinates). */
+  contextMenu: Point;
 }
 
 export type Anchor = 'nw' | 'n' | 'ne' | 'w' | 'c' | 'e' | 'sw' | 's' | 'se';

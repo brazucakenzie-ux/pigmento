@@ -269,6 +269,11 @@ export interface Tool {
   pointerMove(ctx: ToolContext, e: ToolPointerEvent): void;
   pointerUp(ctx: ToolContext, e: ToolPointerEvent): void;
   hover?(ctx: ToolContext, e: ToolPointerEvent): void;
+  /**
+   * A right-click here opens the picture's right-click menu (Cut, Copy, Crop…) instead of
+   * reaching the tool, as Paint's selection tools do.
+   */
+  contextMenu?(ctx: ToolContext, e: ToolPointerEvent): boolean;
   /** Return true if the key was handled. */
   keyDown?(ctx: ToolContext, e: KeyboardEvent): boolean;
   drawOverlay?(ctx: ToolContext, ov: Overlay, hover: Point | null): void;

@@ -35,6 +35,8 @@ export class InputController {
   private pinch: { dist: number; mid: Point; zoom: number } | null = null;
   private lastPenTime = -Infinity;
   private canvasDrag: { id: number; handle: CanvasHandle; w: number; h: number } | null = null;
+  /** A right-press that opens the picture's menu when it's let go (as Windows does). */
+  private menuPress: number | null = null;
 
   constructor(
     private readonly engine: Engine,
@@ -73,7 +75,7 @@ export class InputController {
 
   /** Any drag in progress (drawing, panning, pinching, resizing the canvas). */
   get isBusy(): boolean {
-    return this.toolPointer !== null || this.panning !== null || this.pinch !== null || this.canvasDrag !== null || this.guideDrag !== null;
+    return this.toolPointer !== null || this.panning !== null || this.pinch !== null || this.canvasDrag !== null || this.guideDrag !== null || this.menuPress !== null;
   }
 
   private local(e: PointerEvent | WheelEvent): Point {
@@ -209,7 +211,7 @@ export class InputController {
       }
       if (this.touches.size > 2) return;
     }
-    if (this.toolPointer !== null || this.panning || this.canvasDrag || this.guideDrag) return;
+    if (this.toolPointer !== null || this.panning || this.canvasDrag || this.guideDrag || this.menuPress !== null) return;
     const sp = this.local(e);
     const editor = engine.modelEditor;
     if (editor) {
@@ -251,6 +253,12 @@ export class InputController {
     this.countClick(e);
     const button: 0 | 2 = e.button === 2 || (e.pointerType === 'pen' && (e.buttons & 2) !== 0) ? 2 : 0;
     const te = this.toToolEvent(e, button);
+    if (button === 2 && engine.activeTool.contextMenu?.(engine, te)) {
+      this.menuPress = e.pointerId;
+      this.capture(e.pointerId);
+      this.el.focus({ preventScroll: true });
+      return;
+    }
     if (te.eraser && engine.activeTool.paints && engine.activeTool.id !== 'eraser') {
       this.eraserOverride = engine.activeTool.id;
       engine.setTool('eraser');
@@ -346,6 +354,12 @@ export class InputController {
   }
 
   private onUp = (e: PointerEvent): void => {
+    if (this.menuPress === e.pointerId) {
+      this.menuPress = null;
+      if (this.el.hasPointerCapture(e.pointerId)) this.el.releasePointerCapture(e.pointerId);
+      this.engine.emit('contextMenu', { x: e.clientX, y: e.clientY });
+      return;
+    }
     if (e.pointerType === 'touch') {
       this.touches.delete(e.pointerId);
       if (this.pinch) {
@@ -415,6 +429,7 @@ export class InputController {
   }
 
   private onCancel = (e: PointerEvent): void => {
+    if (this.menuPress === e.pointerId) this.menuPress = null;
     this.engine.modelEditor?.cancel();
     this.touches.delete(e.pointerId);
     if (this.touches.size < 2) this.pinch = null;
@@ -494,6 +509,20 @@ export class InputController {
         this.refreshCursor();
       }
       if (document.activeElement === this.el || document.activeElement === document.body) e.preventDefault();
+    }
+    // The keyboard's menu key or Shift+F10 opens the picture's menu at the selection, with any tool.
+    if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const engine = this.engine;
+      // The picture has the keyboard: its canvas, the box holding it, or nothing in particular.
+      const focus = document.activeElement;
+      const picture = focus === document.body || (focus instanceof HTMLElement && focus.contains(this.el));
+      if (!picture || engine.modelEditor || engine.history.held || this.isBusy) return;
+      e.preventDefault();
+      const live = engine.live;
+      const b = live?.lifted ? live.bounds() : (engine.doc.selection?.bounds ?? null);
+      const r = this.el.getBoundingClientRect();
+      const c = b ? engine.view.toScreen(b.x + b.w / 2, b.y + b.h / 2) : { x: r.width / 2, y: r.height / 2 };
+      engine.emit('contextMenu', { x: r.left + Math.min(Math.max(c.x, 0), r.width), y: r.top + Math.min(Math.max(c.y, 0), r.height) });
     }
   };
 

@@ -151,6 +151,8 @@ export function createSelectTool(cfg: SelectToolConfig): Tool {
     order: cfg.order,
     options: [SELECTION_MODE_OPTION, { key: 'transparentHint', type: 'hint', labelKey: 'action.transparentSelection.hint' }],
     cursor: () => 'crosshair',
+    // Anywhere on the picture, except while a polygon is being clicked out (a right-click adds a corner).
+    contextMenu: () => creating === null,
 
     pointerDown(ctx, e) {
       const p = { x: e.x, y: e.y };
