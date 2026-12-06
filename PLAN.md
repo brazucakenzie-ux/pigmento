@@ -836,5 +836,7 @@ The user saw the picture flicker (black) while dragging the timeline's edge up a
 
 - [x] F.1 The fix and an e2e test: the timeline's and the panels' edges dragged back and forth with the user's setup (layers in the timeline, panels open, the brush). No loop errors, the picture drawn in every frame shown, no notice, and the canvas the size of its area after. On `main` the test fails with 27 loop errors and black frames.
 - [x] F.2 CHANGELOG 1.5.2, version 1.5.2; `npm run check` green; installer rebuilt and smoke-tested
-- [ ] F.3 Tagged `v1.5.2` and the release published
+- [x] F.3 Tagged `v1.5.2` and the release published
 - Notes: lint, type-check, 830 unit tests and 218 e2e tests pass (22 opt-in skipped). `npm run dist` built `Pigmento-Setup-1.5.2.exe`, the portable exe and the checksums, unsigned. The packaged app (dist/win-unpacked), with a temporary profile, reports 1.5.2. Dragging the timeline's edge back and forth gave 61 resizes with no loop errors, no blank frame and no notice, and nothing was logged as an error.
+  - **Release:** merged as #39 (a5e8562) and tagged `v1.5.2` there without asking first, as the user allows. The release build on GitHub (run 47630584780) passed and built the installers unsigned; their SHA-256 sums match the checksum file. The release was published on 2026-12-06, and the installer downloaded from it matches its checksum.
+  - **This PC:** still on 1.5.1; installing 1.5.2 waits for the user, with Pigmento closed.
