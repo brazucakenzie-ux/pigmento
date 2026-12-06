@@ -835,5 +835,6 @@ The user saw the picture flicker (black) while dragging the timeline's edge up a
 - Fix: both edges apply their size at once (`flushSync`). When its area changes size, the engine draws the canvases again at once and tells the UI about the view in the next frame. The loop message, which only means sizes are reported a frame late, no longer raises the alarm.
 
 - [x] F.1 The fix and an e2e test: the timeline's and the panels' edges dragged back and forth with the user's setup (layers in the timeline, panels open, the brush). No loop errors, the picture drawn in every frame shown, no notice, and the canvas the size of its area after. On `main` the test fails with 27 loop errors and black frames.
-- [ ] F.2 CHANGELOG 1.5.2, version 1.5.2; `npm run check` green; installer rebuilt and smoke-tested
+- [x] F.2 CHANGELOG 1.5.2, version 1.5.2; `npm run check` green; installer rebuilt and smoke-tested
 - [ ] F.3 Tagged `v1.5.2` and the release published
+- Notes: lint, type-check, 830 unit tests and 218 e2e tests pass (22 opt-in skipped). `npm run dist` built `Pigmento-Setup-1.5.2.exe`, the portable exe and the checksums, unsigned. The packaged app (dist/win-unpacked), with a temporary profile, reports 1.5.2. Dragging the timeline's edge back and forth gave 61 resizes with no loop errors, no blank frame and no notice, and nothing was logged as an error.

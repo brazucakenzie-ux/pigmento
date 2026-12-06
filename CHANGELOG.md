@@ -2,6 +2,11 @@
 
 All notable changes to Pigmento. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.5.2] — 2026-12-06
+
+### Fixed
+- Dragging the timeline's or the panels' edge no longer makes the picture flicker black, and no longer shows "Something went wrong" (nothing had gone wrong).
+
 ## [1.5.1] — 2026-12-06
 
 A right-click menu on the picture, as in Paint.
