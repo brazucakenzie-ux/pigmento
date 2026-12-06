@@ -10,9 +10,13 @@ import {
 } from 'react';
 import { Icon } from '../icons/Icon';
 import { displayCombo } from '../actions/keymap';
+import { placeAtPoint } from './menuPlace';
 
 interface MenuProps {
-  anchor: RefObject<HTMLElement | null>;
+  /** The element the menu opens from, or none when it opens at a point (`at`). */
+  anchor?: RefObject<HTMLElement | null>;
+  /** Open at this point (window coordinates), as a right-click menu does. */
+  at?: { x: number; y: number };
   open: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -34,8 +38,8 @@ function focusItem(menu: HTMLElement, dir: 1 | -1 | 'first' | 'last'): void {
   items[next].focus();
 }
 
-/** Popover menu anchored to an element; arrow keys move, Esc and outside clicks close. */
-export function Menu({ anchor, open, onClose, children, side = 'below', label, className }: MenuProps) {
+/** Popover menu anchored to an element or a point; arrow keys move, Esc and outside clicks close. */
+export function Menu({ anchor, at, open, onClose, children, side = 'below', label, className }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -43,8 +47,13 @@ export function Menu({ anchor, open, onClose, children, side = 'below', label, c
     if (!el) return;
     if (open && !el.matches(':popover-open')) {
       el.showPopover();
-      const a = anchor.current?.getBoundingClientRect();
-      if (a) {
+      const a = anchor?.current?.getBoundingClientRect();
+      if (at) {
+        const r = el.getBoundingClientRect();
+        const p = placeAtPoint(at, r.width, r.height, window.innerWidth, window.innerHeight);
+        el.style.left = `${p.x}px`;
+        el.style.top = `${p.y}px`;
+      } else if (a) {
         const r = el.getBoundingClientRect();
         let x = side === 'below' ? a.left : a.right + 2;
         let y = side === 'below' ? a.bottom + 4 : a.top - 6;
@@ -58,7 +67,7 @@ export function Menu({ anchor, open, onClose, children, side = 'below', label, c
     } else if (!open && el.matches(':popover-open')) {
       el.hidePopover();
     }
-  }, [open, anchor, side]);
+  }, [open, anchor, at, side]);
 
   useEffect(() => {
     const el = ref.current;
@@ -79,7 +88,7 @@ export function Menu({ anchor, open, onClose, children, side = 'below', label, c
     else if (e.key === 'End') focusItem(el, 'last');
     else if (e.key === 'ArrowLeft' && side === 'right') {
       onClose();
-      anchor.current?.focus();
+      anchor?.current?.focus();
     } else return;
     e.preventDefault();
     e.stopPropagation();

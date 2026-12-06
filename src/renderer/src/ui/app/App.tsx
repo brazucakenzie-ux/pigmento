@@ -28,6 +28,7 @@ import { bindEngine, engine } from '../state/engine';
 import { showToast, updateSettings, useUi } from '../state/store';
 import { applyTheme, resolveTheme, schemeFor } from '../theme/themes';
 import { CanvasArea } from './CanvasArea';
+import { CanvasMenu } from './CanvasMenu';
 import { OptionsBar } from './OptionsBar';
 import { Ribbon } from './Ribbon';
 import { SidePanel } from './SidePanel';
@@ -299,6 +300,7 @@ export function App() {
       {timeline ? <Timeline /> : <div />}
       {statusBar ? <StatusBar /> : <div />}
       <DialogHost />
+      <CanvasMenu />
       {tour ? <WelcomeTour /> : null}
       <Toasts />
       <TooltipLayer />

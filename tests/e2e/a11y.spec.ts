@@ -135,6 +135,39 @@ test('meets WCAG 2.1 AA in every tab and the main dialogs, in light, dark and hi
   expect(findings.map((f) => `${f.where}: ${f.rule}`)).toEqual([]);
 });
 
+test('the picture’s right-click menu meets WCAG 2.1 AA in light, dark and high-contrast themes', async () => {
+  h = await launchApp();
+  const { page } = h;
+  await ready(page);
+  const findings: Finding[] = [];
+  await page.evaluate(() => window.__pigmentoTest!.selectRect(100, 100, 200, 150));
+  for (const [family, mode] of [
+    [null, 'Light'],
+    [null, 'Dark'],
+    ['High contrast', 'Dark'],
+  ] as const) {
+    await theme(page, family, mode);
+    const label = `${family ?? 'Pigmento'} ${mode}`;
+    await page.keyboard.press('s');
+    await clickDoc(page, 200, 170, 'right');
+    const menu = page.getByRole('menu', { name: 'Picture' });
+    await expect(menu).toBeVisible();
+    // Each menu once it has finished fading in.
+    await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    findings.push(...(await audit(page, `${label} · Picture menu`, '[role="menu"][aria-label="Picture"]')));
+    await menu.getByRole('menuitem', { name: 'Rotate', exact: true }).hover();
+    const rotate = page.getByRole('menu', { name: 'Rotate' });
+    await expect(rotate).toBeVisible();
+    await rotate.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    findings.push(...(await audit(page, `${label} · Picture menu, Rotate`, '[role="menu"][aria-label="Rotate"]')));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  }
+  for (const f of findings) console.warn(`[a11y] ${f.where} — ${f.rule} (${f.impact}): ${f.help} :: ${f.targets.join(' | ')}`);
+  expect(findings.map((f) => `${f.where}: ${f.rule}`)).toEqual([]);
+});
+
 test('the 3D, hinge, box and camera controls meet WCAG 2.1 AA in light, dark and high-contrast themes', async () => {
   test.setTimeout(300_000);
   h = await launchApp();

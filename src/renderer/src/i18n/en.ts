@@ -139,6 +139,7 @@ export const en = {
   'action.saveSelection': 'Save selection…',
   'action.loadSelection': 'Load selection…',
   'menu.modifySelection': 'Modify selection',
+  'menu.picture': 'Picture',
   'action.transparentSelection': 'Transparent selection',
   'action.transparentSelection.hint': 'Treat the secondary colour as see-through when moving',
   'action.crop': 'Crop',
