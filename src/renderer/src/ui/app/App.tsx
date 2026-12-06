@@ -257,7 +257,12 @@ export function App() {
       lastNotice = Date.now();
       showToast({ kind: 'error', key: 'error.unexpected' });
     };
-    const onError = (e: ErrorEvent) => onUnexpected(e.error ?? e.message);
+    const onError = (e: ErrorEvent) => {
+      // The browser's "ResizeObserver loop completed with undelivered notifications" only means
+      // some sizes are reported a frame late; nothing went wrong, so no alarm for it.
+      if (e.error == null && /^ResizeObserver loop/.test(e.message)) return;
+      onUnexpected(e.error ?? e.message);
+    };
     const onRejection = (e: PromiseRejectionEvent) => onUnexpected(e.reason);
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onRejection);

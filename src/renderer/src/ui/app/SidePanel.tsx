@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { t, type I18nKey } from '../../i18n';
 import { AssistantActivity } from './AssistantsUi';
 import { Icon } from '../icons/Icon';
@@ -159,7 +160,8 @@ export function SidePanel() {
     let latest = startW;
     const moveFn = (ev: PointerEvent) => {
       latest = Math.min(600, Math.max(180, startW + dir * (ev.clientX - startX)));
-      setWidth(latest);
+      // At once, before the frame is laid out (see the timeline's edge).
+      flushSync(() => setWidth(latest));
     };
     const up = () => {
       el.removeEventListener('pointermove', moveFn);
