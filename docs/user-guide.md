@@ -77,6 +77,7 @@ The Select button in Home holds the selection tools and commands: Select (rectan
 - **Ctrl+A** selects everything, **Ctrl+D** deselects and **Ctrl+Shift+A** inverts the selection.
 - Hold Shift to add to a selection, Alt to take away from it, or both to keep only the overlap.
 - Drag inside a selection to move its pixels; the arrow keys nudge it (Shift for 10 px).
+- **Right-click** the picture with a selection tool for a menu like Paint's: Cut, Copy, Paste, Copy image, Crop, Select all, Invert selection, Deselect, Delete selection, Rotate, Flip, Resize and Invert colours. They act on the selection, or on the whole picture when nothing is selected; the ones that need a selection are greyed out until there is one. The menu key or **Shift+F10** opens it at the selection, from the keyboard, with any tool. (Other tools keep the right button for colour 2.)
 - **Free transform** (Ctrl+T) scales, rotates, skews and distorts the selection, or the whole layer when nothing is selected. Enter applies the change and Esc cancels it.
 - **Modify selection** feathers (Ctrl+Alt+D), grows, shrinks or turns it into a border.
 - **Save selection** and **Load selection** keep selections inside the project.
@@ -446,6 +447,7 @@ These are the defaults; F1 always shows the current ones.
 | Paste as new image | Ctrl+Alt+V |
 | Select all, Deselect, Invert selection | Ctrl+A, Ctrl+D, Ctrl+Shift+A |
 | Free transform | Ctrl+T |
+| The picture's right-click menu | Menu key or Shift+F10 (with the picture focused) |
 | Resize, Canvas size | Ctrl+W, Ctrl+Shift+R |
 | Rotate right / left 90° | Ctrl+Period, Ctrl+Comma |
 | Zoom in, Zoom out, Fit | Ctrl+Plus, Ctrl+Minus, Ctrl+0 |

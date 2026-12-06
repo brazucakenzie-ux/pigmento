@@ -2,6 +2,14 @@
 
 All notable changes to Pigmento. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.5.1] — 2026-12-06
+
+A right-click menu on the picture, as in Paint.
+
+### Selections
+- Right-click the picture with a selection tool (Select, Ellipse select, Free-form select, Polygon select or Magic wand) for a menu at the pointer: **Cut**, **Copy**, **Paste**, **Copy image**, **Crop**, **Select all**, **Invert selection**, **Deselect**, **Delete selection**, **Rotate** and **Flip** (with their choices), **Resize** and **Invert colours**, with their shortcuts. They act on the selection, or the whole picture when nothing is selected; the ones that need a selection are greyed out until there is one.
+- The menu key or **Shift+F10** opens it at the selection from the keyboard, with any tool. Other tools keep the right button for colour 2.
+
 ## [1.5.0] — 2026-12-04
 
 3D models: build them, paint them, animate them, and trade them with other apps.
