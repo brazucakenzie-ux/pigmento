@@ -10,7 +10,14 @@ import { dabBounds, forEachDabPixel, type Dab, type DabShape } from './dab';
  * premultiplied so transparent edges don't darken. Blur, Sharpen, Dodge and burn, and Sponge
  * paint a changed copy instead (retouchStroke.ts, retouchFilters.ts).
  */
-export type DabOp = (d: Dab) => Rect | null;
+export type DabOp = {
+  (d: Dab): Rect | null;
+  /**
+   * Writes what the dabs so far put off (a stroke that blends once per pointer move rather than
+   * once per dab). Called before the dabs' area is shown and before the stroke ends.
+   */
+  flush?: () => void;
+};
 
 interface Region {
   box: Rect;

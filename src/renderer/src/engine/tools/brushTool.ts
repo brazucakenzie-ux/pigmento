@@ -150,6 +150,8 @@ interface StrokeState {
   orig: Surface | null;
   /** One stroke per symmetry copy. */
   strokes: BrushStroke[];
+  /** Direct tools' put-off writes (DabOp.flush), run before what was painted is shown. */
+  flush: (() => void)[];
   copies: ((p: Point) => Point)[];
   bounds: Rect | null;
   start: StrokeSample;
@@ -243,7 +245,7 @@ export function createBrushTool(cfg: BrushToolConfig): Tool {
    * Strokes for every symmetry copy (same seed, so mirrored copies match). Null when a direct
    * tool refuses to start. On a repeating piece every dab is folded onto its tile.
    */
-  const strokesFor = (ctx: ToolContext, s: Pick<StrokeState, 'surface' | 'layer' | 'brush' | 'color' | 'clip' | 'map'>, start: Point, seed: number): BrushStroke[] | null => {
+  const strokesFor = (ctx: ToolContext, s: Pick<StrokeState, 'surface' | 'layer' | 'brush' | 'color' | 'clip' | 'map'>, start: Point, seed: number): Pick<StrokeState, 'strokes' | 'flush'> | null => {
     const copies = copiesFor(ctx, s.map);
     const shape = dabShapeOf(s.brush.settings);
     const map = s.map;
@@ -263,10 +265,12 @@ export function createBrushTool(cfg: BrushToolConfig): Tool {
         if (!op) return null;
         ops.push(op);
       }
-      return ops.map((op) => newStroke(s.layer, s.brush, s.color, seed, fold(op)));
+      // Symmetry copies may share one op (and so one flush).
+      const flush = [...new Set(ops.map((op) => op.flush))].filter((f) => f !== undefined);
+      return { strokes: ops.map((op) => newStroke(s.layer, s.brush, s.color, seed, fold(op))), flush };
     }
     const surface = s.surface!;
-    return copies.map(() => newStroke(s.layer, s.brush, s.color, seed, fold((d) => paintDabInto(surface, d, shape))));
+    return { strokes: copies.map(() => newStroke(s.layer, s.brush, s.color, seed, fold((d) => paintDabInto(surface, d, shape)))), flush: [] };
   };
 
   /**
@@ -275,6 +279,7 @@ export function createBrushTool(cfg: BrushToolConfig): Tool {
    * laid over the piece's pixels as they were, right there, so the piece shows it everywhere it's drawn.
    */
   const show = (ctx: ToolContext, s: StrokeState, r: Rect | null): void => {
+    for (const f of s.flush) f();
     if (!r) return;
     if (!s.piece) {
       ctx.syncActiveLayer(r);
@@ -372,8 +377,8 @@ export function createBrushTool(cfg: BrushToolConfig): Tool {
       const base = { surface, layer, brush, color, clip, map };
       // A piece shows the stroke in its own pixels as it goes, so they're edited from the start.
       if (cfg.direct || piece) layer.surface.beginEdit();
-      const strokes = strokesFor(ctx, base, start, strokeSeed(e.x, e.y));
-      if (!strokes) {
+      const made = strokesFor(ctx, base, start, strokeSeed(e.x, e.y));
+      if (!made) {
         layer.surface.abortEdit();
         return;
       }
@@ -390,7 +395,7 @@ export function createBrushTool(cfg: BrushToolConfig): Tool {
         ...base,
         piece,
         orig,
-        strokes,
+        ...made,
         copies: copiesFor(ctx, map),
         bounds: null,
         start,
@@ -445,9 +450,10 @@ export function createBrushTool(cfg: BrushToolConfig): Tool {
         } else s.surface = new Surface(s.layer.surface.width, s.layer.surface.height);
         s.bounds = null;
         s.straight = true;
-        const strokes = strokesFor(ctx, s, s.start, strokeSeed(s.start.x, s.start.y));
-        if (!strokes) return;
-        s.strokes = strokes;
+        const made = strokesFor(ctx, s, s.start, strokeSeed(s.start.x, s.start.y));
+        if (!made) return;
+        s.strokes = made.strokes;
+        s.flush = made.flush;
         begin(s, s.start);
         to(s, sample);
         show(ctx, s, rectUnion(old, s.bounds));
@@ -480,6 +486,7 @@ export function createBrushTool(cfg: BrushToolConfig): Tool {
       if (!s) return;
       // A stabilised stroke still ends where the pointer was let go.
       if (s.brush.smoothing > 0 && !s.straight) show(ctx, s, to(s, s.latest));
+      for (const f of s.flush) f();
       st = null;
       if (s.filter) ctx.removeLayerFilter(s.filter);
       ctx.invalidateOverlay();

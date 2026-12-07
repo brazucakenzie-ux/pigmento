@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blurFilter, blurSigma, gaussBoxes, gaussianBlur, sharpenFilter, spongeFilter, toneFilter } from '@engine/brush/retouchFilters';
+import { blurFilter, blurSigma, blurStep, gaussBoxes, gaussianBlur, sharpenFilter, spongeFilter, toneFilter } from '@engine/brush/retouchFilters';
 import type { RetouchFilter } from '@engine/brush/retouchStroke';
 import { toOklab } from '@engine/core/oklab';
 
@@ -71,15 +71,58 @@ describe('Blur filter', () => {
     expect(narrow.get(10, 4)).toEqual([0, 0, 0, 255]);
   });
 
+  it('works a wide blur out on a coarser grid, close to the exact Gaussian', () => {
+    const size = 300;
+    const sigma = blurSigma(size);
+    expect(blurStep(sigma)).toBeGreaterThan(1);
+    // An edge, a bright square and fine stripes (gone in a blur this wide).
+    const w = 520;
+    const h = 40;
+    const value = (x: number, y: number) => (x > 300 && x < 330 ? 250 : x < 260 ? 30 : 200) + (x < 120 ? (Math.floor(x / 11) % 2) * 60 : 0) + (y % 2) * 3;
+    const r = run(blurFilter(size), w, h, (x, y) => [value(x, y), 80, 80, 255]);
+    const exact = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) exact[y * w + x] = value(x, y);
+    gaussianBlur(exact, w, h, 1, sigma);
+    // Away from the picture's ends (which both extend, each its own way).
+    let worst = 0;
+    for (let x = 100; x < w - 100; x++) worst = Math.max(worst, Math.abs(r.get(x, 20)[0] - exact[20 * w + x]));
+    expect(worst).toBeLessThanOrEqual(2);
+  });
+
+  it('gives the same pixels for a tile whichever area around it it is worked out from', () => {
+    const f = blurFilter(240);
+    const pic = (x: number, y: number): RGBA => [(x * 7 + y * 3) % 256, (x * x + y) % 256, x > 300 ? 250 : 20, x % 97 < 50 ? 255 : 90];
+    // The same 64 × 64 tile at (320, 320), from areas starting at different places.
+    const tile = (left: number, top: number) => {
+      const sw = 320 - left + 64 + f.border;
+      const sh = 320 - top + 64 + f.border;
+      const src = new Uint8ClampedArray(sw * sh * 4);
+      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) src.set(pic(x + left, y + top), (y * sw + x) * 4);
+      const out = new Uint8ClampedArray(64 * 64 * 4);
+      f.apply(src, sw, sh, 320 - left, 320 - top, 64, 64, out, left, top);
+      return out;
+    };
+    const a = tile(320 - f.border, 320 - f.border);
+    const b = tile(320 - f.border - 37, 320 - f.border - 13);
+    let worst = 0;
+    for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b[i]));
+    expect(worst).toBeLessThanOrEqual(1);
+  });
+
   it('does not darken colour next to transparency', () => {
-    const r = run(blurFilter(40), 120, 8, (x) => (x < 60 ? [220, 30, 30, 255] : [0, 0, 0, 0]));
-    for (let x = 50; x < 70; x++) {
-      const [cr, cg, cb, ca] = r.get(x, 4);
-      expect(ca).toBeGreaterThan(0);
-      expect(ca).toBeLessThan(255);
-      expect(Math.abs(cr - 220)).toBeLessThanOrEqual(1);
-      expect(Math.abs(cg - 30)).toBeLessThanOrEqual(1);
-      expect(Math.abs(cb - 30)).toBeLessThanOrEqual(1);
+    for (const [size, w] of [
+      [40, 120],
+      [200, 300],
+    ]) {
+      const r = run(blurFilter(size), w, 8, (x) => (x < w / 2 ? [220, 30, 30, 255] : [0, 0, 0, 0]));
+      for (let x = w / 2 - 10; x < w / 2 + 10; x++) {
+        const [cr, cg, cb, ca] = r.get(x, 4);
+        expect(ca).toBeGreaterThan(0);
+        expect(ca).toBeLessThan(255);
+        expect(Math.abs(cr - 220)).toBeLessThanOrEqual(1);
+        expect(Math.abs(cg - 30)).toBeLessThanOrEqual(1);
+        expect(Math.abs(cb - 30)).toBeLessThanOrEqual(1);
+      }
     }
   });
 });

@@ -11,10 +11,23 @@ for (let i = 0; i < 256; i++) {
   DECODE[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-/** Linear light (0–1) → sRGB (0–255, not rounded). */
-export function encodeSrgb(v: number): number {
+/** Linear light (0–1) → sRGB (0–255, not rounded), exactly. */
+export function encodeSrgbExact(v: number): number {
   const c = v <= 0 ? 0 : v >= 1 ? 1 : v;
   return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+}
+
+const ENCODE_STEPS = 4096;
+const ENCODE = new Float64Array(ENCODE_STEPS + 2);
+for (let i = 0; i < ENCODE.length; i++) ENCODE[i] = encodeSrgbExact(i / ENCODE_STEPS);
+
+/** Linear light (0–1) → sRGB (0–255, not rounded), from a table: within a hundredth of a level. */
+export function encodeSrgb(v: number): number {
+  if (v <= 0) return 0;
+  if (v >= 1) return 255;
+  const x = v * ENCODE_STEPS;
+  const i = x | 0;
+  return ENCODE[i] + (ENCODE[i + 1] - ENCODE[i]) * (x - i);
 }
 
 /** sRGB bytes → OKLab, written into out[0..2] as L, a, b. */
@@ -32,20 +45,39 @@ export function toOklab(r: number, g: number, b: number, out: Float32Array | num
 
 /** OKLab → linear sRGB (may be out of gamut: below 0 or above 1), written into out[0..2]. */
 export function oklabToLinear(L: number, a: number, b: number, out: Float32Array | number[]): void {
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
   out[0] = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
   out[1] = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
   out[2] = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
 }
 
 const tmp = new Float32Array(3);
-const inGamut = (L: number, a: number, b: number): boolean => {
-  oklabToLinear(L, a, b, tmp);
-  const e = 1e-4;
-  return tmp[0] >= -e && tmp[0] <= 1 + e && tmp[1] >= -e && tmp[1] <= 1 + e && tmp[2] >= -e && tmp[2] <= 1 + e;
-};
+const LO = -1e-4;
+const HI = 1 + 1e-4;
+
+/** Whether an OKLab colour is one the screen can show (oklabToLinear, kept to locals: it runs often). */
+function inGamut(L: number, a: number, b: number): boolean {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+  const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  if (r < LO || r > HI) return false;
+  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  if (g < LO || g > HI) return false;
+  const bl = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+  return bl >= LO && bl <= HI;
+}
+
+/** Halvings in the search for the most saturation that fits (to a thousandth: under a level). */
+const FIT_STEPS = 10;
 
 /**
  * OKLab → sRGB (0–255, not rounded) into out[0..2]. A colour outside what the screen can show
@@ -59,7 +91,7 @@ export function fromOklab(L: number, a: number, b: number, out: Float32Array | n
     // The most saturation that fits, found by halving.
     let lo = 0;
     let hi = 1;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < FIT_STEPS; i++) {
       const mid = (lo + hi) / 2;
       if (inGamut(l, a * mid, b * mid)) lo = mid;
       else hi = mid;

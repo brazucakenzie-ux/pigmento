@@ -46,11 +46,22 @@ function filled(c: { r: number; g: number; b: number; a: number }, w = 64, h = 6
 
 const px = (s: Surface, x: number, y: number) => s.getPixel(x, y);
 
-function stroke(surface: Surface, filter: RetouchFilter, strength: number, spacing = 0.1, seen: ((r: Rect) => Uint8ClampedArray) | null = null, clip: MaskView | null = null): FilterStroke {
+function begin(surface: Surface, filter: RetouchFilter, strength: number, spacing = 0.1, seen: ((r: Rect) => Uint8ClampedArray) | null = null, clip: MaskView | null = null): FilterStroke {
   // As the brush tools do: the stroke writes inside an edit, so its "before" snapshot stays put.
   if (surface.isEditing) surface.endEdit();
   surface.beginEdit();
   return new FilterStroke({ surface, filter, shape: ROUND, clip, strength, spacing, seen });
+}
+
+/** A stroke whose every dab is shown at once (a pointer move of one dab). */
+function stroke(...args: Parameters<typeof begin>): { op: (d: Dab) => void } {
+  const k = begin(...args);
+  return {
+    op: (d) => {
+      k.op(d);
+      k.flush();
+    },
+  };
 }
 
 describe('FilterStroke (retouch strokes that build up like paint)', () => {
@@ -140,5 +151,44 @@ describe('FilterStroke (retouch strokes that build up like paint)', () => {
     expect(p.a).toBeLessThanOrEqual(128);
     // Three tiles across, each read once.
     expect(reads).toBe(3);
+  });
+
+  it('works the changed copy out only where dabs reach, for filters that read few pixels around each', () => {
+    const s = filled(RED, 1024, 1024);
+    let worked = 0;
+    const counting: RetouchFilter = {
+      border: 2,
+      apply(src, sw, sh, ax, ay, w, h, out) {
+        worked += w * h;
+        same.apply(src, sw, sh, ax, ay, w, h, out);
+      },
+    };
+    const k = begin(s, counting, 1);
+    // A short stroke across the corner where four tiles meet.
+    for (let x = 240; x <= 272; x += 2) k.op(dab(x, 256, 20));
+    k.flush();
+    // A few 64 px blocks, not four whole tiles.
+    expect(worked).toBeGreaterThan(0);
+    expect(worked).toBeLessThanOrEqual(4 * 64 * 64 * 2);
+    expect(px(s, 256, 256)).toEqual(RED);
+  });
+
+  it('gives the same pixels blending once per pointer move as once per dab, and changes nothing until then', () => {
+    const paint = (batch: number) => {
+      const s = new Surface(600, 300);
+      s.fillRect({ x: 0, y: 0, w: 300, h: 300 }, { r: 200, g: 100, b: 40, a: 255 });
+      s.fillRect({ x: 300, y: 0, w: 300, h: 150 }, { r: 20, g: 90, b: 160, a: 120 });
+      const k = begin(s, negative, 0.7, 0.08);
+      let n = 0;
+      for (let x = 20; x < 580; x += 3) {
+        k.op(dab(x, 150 + Math.sin(x / 40) * 100, 40, 0.6));
+        if (++n % batch === 0) k.flush();
+      }
+      if (batch > 1000) expect(px(s, 126, 150)).toEqual({ r: 200, g: 100, b: 40, a: 255 });
+      k.flush();
+      return s.readRect(s.bounds);
+    };
+    expect(paint(5000)).toEqual(paint(1));
+    expect(paint(7)).toEqual(paint(1));
   });
 });
