@@ -10,6 +10,10 @@ export interface PigmentoTestHook {
   retouchSheet(cellW: number, cellH: number): Promise<{ ids: string[]; w: number; h: number; png: number[] }>;
   motionSheet(): Promise<{ ids: string[]; w: number; h: number; png: number[] }>;
   tool(): string;
+  /** Pick a tool and set some of its options (the rest stay as they are). */
+  useTool(id: string, options?: Record<string, unknown>): void;
+  /** One layer's own pixel (not the picture's); null if it isn't a pixels layer. */
+  layerPixel(id: string, x: number, y: number): { r: number; g: number; b: number; a: number } | null;
   docToScreen(x: number, y: number): { x: number; y: number };
   liveKind(): string | null;
   selection(): { x: number; y: number; w: number; h: number } | null;

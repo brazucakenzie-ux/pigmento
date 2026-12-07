@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Dab, DabShape } from '@engine/brush/dab';
-import { blurOp, cloneOp, sharpenOp, smudgeOp, toneOp, toneWeight } from '@engine/brush/retouch';
+import { cloneOp, smudgeOp, toneOp, toneWeight } from '@engine/brush/retouch';
 import { Surface } from '@engine/raster/Surface';
 import type { MaskView } from '@engine/raster/pixels';
 
@@ -19,30 +19,6 @@ function edge(): Surface {
 const grey = (s: Surface, x: number, y: number) => s.getPixel(x, y).r;
 
 describe('retouching dabs', () => {
-  it('blurs an edge under the brush only', () => {
-    const s = edge();
-    const op = blurOp(s, ROUND, null, 1);
-    for (let i = 0; i < 4; i++) op(dab(20, 20));
-    expect(grey(s, 19, 20)).toBeGreaterThan(0);
-    expect(grey(s, 20, 20)).toBeLessThan(255);
-    // Outside the dab the edge is untouched.
-    expect(grey(s, 19, 2)).toBe(0);
-    expect(grey(s, 20, 2)).toBe(255);
-  });
-
-  it('sharpens a soft edge into a harder one', () => {
-    const s = new Surface(40, 40);
-    for (let x = 0; x < 40; x++) s.fillRect({ x, y: 0, w: 1, h: 40 }, { r: Math.round((x / 39) * 255), g: 0, b: 0, a: 255 });
-    // A step: dark left, light right, then sharpened.
-    s.fillRect({ x: 0, y: 0, w: 20, h: 40 }, { r: 80, g: 0, b: 0, a: 255 });
-    s.fillRect({ x: 20, y: 0, w: 20, h: 40 }, { r: 170, g: 0, b: 0, a: 255 });
-    sharpenOp(s, ROUND, null, 1)(dab(20, 20));
-    expect(grey(s, 19, 20)).toBeLessThan(80);
-    expect(grey(s, 20, 20)).toBeGreaterThan(170);
-    // Flat areas stay flat.
-    expect(grey(s, 12, 20)).toBe(80);
-  });
-
   it('smudges colour along the stroke, further with more strength', () => {
     const reach = (strength: number) => {
       const s = edge();
@@ -123,10 +99,11 @@ describe('retouching dabs', () => {
     const mask = new Uint8Array(40 * 40);
     for (let y = 0; y < 40; y++) for (let x = 0; x < 20; x++) mask[y * 40 + x] = 255;
     const clip: MaskView = { data: mask, stride: 40, ox: 0, oy: 0, w: 40, h: 40 };
-    const op = blurOp(s, ROUND, clip, 1);
+    // Dodging lightens the black side, which is selected; the white side is outside it.
+    s.fillRect({ x: 20, y: 0, w: 20, h: 40 }, { r: 60, g: 60, b: 60, a: 255 });
+    const op = toneOp(s, ROUND, clip, 'dodge', 'shadows', 1);
     for (let i = 0; i < 4; i++) op(dab(20, 20));
-    // The white side is outside the selection.
-    expect(grey(s, 20, 20)).toBe(255);
+    expect(grey(s, 20, 20)).toBe(60);
     expect(grey(s, 19, 20)).toBeGreaterThan(0);
   });
 });

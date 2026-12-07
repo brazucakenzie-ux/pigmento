@@ -282,6 +282,16 @@ export function installTestHook(): void {
       return { index: h.index, length: h.length, dirty: h.dirty };
     },
     tool: () => engine.activeToolIdValue,
+    /** Pick a tool and set some of its options (the rest stay as they are). */
+    useTool: (id: string, options: Record<string, unknown> = {}) => {
+      engine.setTool(id);
+      engine.setToolOptions(id, { ...engine.options(id), ...options });
+    },
+    /** One layer's own pixel (not the picture's). */
+    layerPixel: (id: string, x: number, y: number) => {
+      const l = engine.doc.layerById(id);
+      return l?.kind === 'raster' ? l.surface.getPixel(x, y) : null;
+    },
     docToScreen: (x: number, y: number) => {
       const r = engine.overlay.canvas.getBoundingClientRect();
       const p = engine.view.toScreen(x, y);
