@@ -9,6 +9,8 @@ export const RETOUCH_ROWS: { id: string; tool: string; options: Record<string, u
   { id: 'sharpen', tool: 'sharpen', options: {} },
   { id: 'dodge', tool: 'dodgeBurn', options: { mode: 'dodge' } },
   { id: 'burn', tool: 'dodgeBurn', options: { mode: 'burn' } },
+  { id: 'saturate', tool: 'sponge', options: { mode: 'saturate' } },
+  { id: 'desaturate', tool: 'sponge', options: { mode: 'desaturate' } },
 ];
 
 /** Brush sizes, a column each. */

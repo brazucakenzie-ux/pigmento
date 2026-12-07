@@ -83,3 +83,31 @@ test('Blur softens as far as Strength in one stroke, however often it passes, an
   const twice = (await layerPixel(page, base, 396, 300))!;
   expect(twice.b).toBeGreaterThan(once.b + 3);
 });
+
+test('Sponge greys colours where you paint, and Dodge lightens them keeping their colour, each as one undo step', async () => {
+  h = await launchApp();
+  await ready(h.page);
+  const { page } = h;
+  const base = await redBlue(page);
+  const steps = (await page.evaluate(() => window.__pigmentoTest!.history())).index;
+  await page.evaluate(() => window.__pigmentoTest!.useTool('sponge', { size: 60, strength: 100, mode: 'desaturate' }));
+  expect(await page.evaluate(() => window.__pigmentoTest!.tool())).toBe('sponge');
+  await drag(page, [
+    [100, 200],
+    [300, 200],
+  ]);
+  const grey = (await layerPixel(page, base, 200, 200))!;
+  expect(Math.max(grey.r, grey.g, grey.b) - Math.min(grey.r, grey.g, grey.b)).toBeLessThanOrEqual(2);
+  // Outside the stroke, still red.
+  expect(await layerPixel(page, base, 200, 500)).toEqual(RED);
+  await page.evaluate(() => window.__pigmentoTest!.useTool('dodgeBurn', { size: 60, strength: 100, mode: 'dodge', range: 'midtones', protectTones: true }));
+  await drag(page, [
+    [500, 400],
+    [700, 400],
+  ]);
+  const light = (await layerPixel(page, base, 600, 400))!;
+  // Lighter, and still clearly blue rather than washed out to lavender.
+  expect(light.r + light.g + light.b).toBeGreaterThan(BLUE.r + BLUE.g + BLUE.b + 60);
+  expect(light.b).toBeGreaterThan(light.r + 60);
+  expect((await page.evaluate(() => window.__pigmentoTest!.history())).index).toBe(steps + 2);
+});

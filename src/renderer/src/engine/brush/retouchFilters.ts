@@ -1,5 +1,54 @@
 import { fromOklab, toOklab } from '../core/oklab';
+import { toneWeight, type ToneRange } from './retouch';
 import type { RetouchFilter } from './retouchStroke';
+
+/** A filter of one pixel at a time: `fn` turns OKLab into OKLab, alpha untouched. */
+function perPixel(fn: (lab: number[]) => void, keepHue: boolean): RetouchFilter {
+  return {
+    border: 0,
+    apply(src, sw, _sh, ax, ay, w, h, out) {
+      const lab = [0, 0, 0];
+      const rgb = [0, 0, 0];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const s = ((y + ay) * sw + x + ax) * 4;
+          const o = (y * w + x) * 4;
+          out[o + 3] = src[s + 3];
+          toOklab(src[s], src[s + 1], src[s + 2], lab);
+          fn(lab);
+          fromOklab(lab[0], lab[1], lab[2], rgb, keepHue);
+          out[o] = rgb[0];
+          out[o + 1] = rgb[1];
+          out[o + 2] = rgb[2];
+        }
+      }
+    },
+  };
+}
+
+/**
+ * Dodge (lighten) or burn (darken) a tonal range, in OKLab lightness so hue and saturation stay.
+ * With Protect tones, colours never quite reach white or black, and a colour too saturated to
+ * show at its new lightness loses saturation rather than shifting hue. Without it, the range can
+ * go all the way, each channel clipped.
+ */
+export function toneFilter(mode: 'dodge' | 'burn', range: ToneRange, protect: boolean): RetouchFilter {
+  const amount = protect ? 0.75 : 1;
+  return perPixel((lab) => {
+    const l = lab[0];
+    const w = toneWeight(range, l) * amount;
+    lab[0] = mode === 'dodge' ? l + (1 - l) * w : l * (1 - w);
+  }, protect);
+}
+
+/** Sponge: saturate (twice the saturation, as much as fits) or desaturate (grey), keeping hue and lightness. */
+export function spongeFilter(mode: 'saturate' | 'desaturate'): RetouchFilter {
+  const k = mode === 'saturate' ? 2 : 0;
+  return perPixel((lab) => {
+    lab[1] *= k;
+    lab[2] *= k;
+  }, true);
+}
 
 /** Widths (odd) of three box blurs that together make a Gaussian of this σ. */
 export function gaussBoxes(sigma: number, n = 3): number[] {

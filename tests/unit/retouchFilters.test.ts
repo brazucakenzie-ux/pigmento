@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { blurFilter, blurSigma, gaussBoxes, gaussianBlur, sharpenFilter } from '@engine/brush/retouchFilters';
+import { blurFilter, blurSigma, gaussBoxes, gaussianBlur, sharpenFilter, spongeFilter, toneFilter } from '@engine/brush/retouchFilters';
 import type { RetouchFilter } from '@engine/brush/retouchStroke';
+import { toOklab } from '@engine/core/oklab';
 
 type RGBA = [number, number, number, number];
 
@@ -120,5 +121,75 @@ describe('Sharpen filter', () => {
       expect(cg).toBeGreaterThan(cr * 2.5);
       expect(Math.abs(cr - cb)).toBeLessThanOrEqual(8);
     }
+  });
+});
+
+/** OKLab lightness, chroma and hue (degrees) of a colour. */
+function lch(c: RGBA | number[]): { l: number; c: number; h: number } {
+  const lab = [0, 0, 0];
+  toOklab(Math.round(c[0]), Math.round(c[1]), Math.round(c[2]), lab);
+  return { l: lab[0], c: Math.hypot(lab[1], lab[2]), h: (Math.atan2(lab[2], lab[1]) * 180) / Math.PI };
+}
+const hueGap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+const one = (f: RetouchFilter, c: RGBA): RGBA => run(f, 1, 1, () => c).get(0, 0);
+
+describe('Dodge, burn and sponge filters', () => {
+  it('dodge lightens and burn darkens their range, leaving alpha alone', () => {
+    const grey: RGBA = [128, 128, 128, 200];
+    const lighter = one(toneFilter('dodge', 'midtones', true), grey);
+    const darker = one(toneFilter('burn', 'midtones', true), grey);
+    expect(lighter[0]).toBeGreaterThan(170);
+    expect(darker[0]).toBeLessThan(90);
+    expect(lighter[3]).toBe(200);
+    // Shadows leave highlights alone.
+    expect(one(toneFilter('dodge', 'shadows', true), [235, 235, 235, 255])).toEqual([235, 235, 235, 255]);
+  });
+
+  it('keep hue, and more colour than mixing with white or black to the same lightness (no washed-out or muddy colours)', () => {
+    for (const colour of [
+      [180, 60, 60, 255],
+      [60, 150, 80, 255],
+      [70, 90, 200, 255],
+    ] as RGBA[]) {
+      const was = lch(colour);
+      for (const mode of ['dodge', 'burn'] as const) {
+        const out = lch(one(toneFilter(mode, 'midtones', true), colour));
+        expect(hueGap(out.h, was.h)).toBeLessThan(3);
+        // The old way: mix towards white (dodge) or black (burn) until as light or dark.
+        const to = mode === 'dodge' ? 255 : 0;
+        let lo = 0;
+        let hi = 1;
+        for (let i = 0; i < 30; i++) {
+          const k = (lo + hi) / 2;
+          const l = lch(colour.slice(0, 3).map((v) => v + (to - v) * k)).l;
+          if (mode === 'dodge' ? l < out.l : l > out.l) lo = k;
+          else hi = k;
+        }
+        const mixed = lch(colour.slice(0, 3).map((v) => v + (to - v) * lo));
+        expect(out.c).toBeGreaterThanOrEqual(mixed.c - 0.005);
+      }
+    }
+  });
+
+  it('with Protect tones never reach white, and keep hue where a colour is too saturated to fit', () => {
+    const nearWhite: RGBA = [240, 240, 240, 255];
+    expect(one(toneFilter('dodge', 'highlights', true), nearWhite)[0]).toBeLessThan(255);
+    expect(one(toneFilter('dodge', 'highlights', false), nearWhite)[0]).toBe(255);
+    const blue: RGBA = [40, 70, 210, 255];
+    const kept = hueGap(lch(one(toneFilter('dodge', 'midtones', true), blue)).h, lch(blue).h);
+    const clipped = hueGap(lch(one(toneFilter('dodge', 'midtones', false), blue)).h, lch(blue).h);
+    expect(kept).toBeLessThan(2.5);
+    expect(clipped).toBeGreaterThan(kept);
+  });
+
+  it('sponge desaturates to grey and saturates, keeping hue and lightness', () => {
+    const muted: RGBA = [150, 110, 90, 255];
+    const grey = one(spongeFilter('desaturate'), muted);
+    expect(Math.max(grey[0], grey[1], grey[2]) - Math.min(grey[0], grey[1], grey[2])).toBeLessThanOrEqual(1);
+    expect(Math.abs(lch(grey).l - lch(muted).l)).toBeLessThan(0.01);
+    const rich = lch(one(spongeFilter('saturate'), muted));
+    expect(rich.c).toBeGreaterThan(lch(muted).c * 1.6);
+    expect(hueGap(rich.h, lch(muted).h)).toBeLessThan(2);
+    expect(Math.abs(rich.l - lch(muted).l)).toBeLessThan(0.01);
   });
 });

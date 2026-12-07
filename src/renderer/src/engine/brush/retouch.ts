@@ -6,9 +6,9 @@ import { dabBounds, forEachDabPixel, type Dab, type DabShape } from './dab';
 
 /**
  * Retouching dabs: each reads the layer's pixels under the dab and writes changed ones back
- * (smudge, clone, dodge/burn). Coverage comes from the brush tip, times the selection. Pixels
- * are blended premultiplied so transparent edges don't darken. Blur and Sharpen paint a changed
- * copy instead (retouchStroke.ts).
+ * (smudge, clone). Coverage comes from the brush tip, times the selection. Pixels are blended
+ * premultiplied so transparent edges don't darken. Blur, Sharpen, Dodge and burn, and Sponge
+ * paint a changed copy instead (retouchStroke.ts, retouchFilters.ts).
  */
 export type DabOp = (d: Dab) => Rect | null;
 
@@ -156,21 +156,4 @@ export function toneWeight(range: ToneRange, l: number): number {
   if (range === 'shadows') return 1 - s(0.05, 0.6, l);
   if (range === 'highlights') return s(0.4, 0.95, l);
   return 1 - Math.min(1, Math.abs(l - 0.5) * 2) ** 2;
-}
-
-/** Dodge lightens, burn darkens, the chosen tonal range (a little per dab, building up). */
-export function toneOp(surface: Surface, shape: DabShape, clip: MaskView | null, mode: 'dodge' | 'burn', range: ToneRange, exposure: number): DabOp {
-  return (d) => {
-    const rg = region(surface, d, 0);
-    if (!rg) return null;
-    covered(d, shape, rg.box, clip, (x, y, cov) => {
-      const i = ((y - rg.box.y) * rg.box.w + (x - rg.box.x)) * 4;
-      const o = rg.out;
-      const l = (0.299 * o[i] + 0.587 * o[i + 1] + 0.114 * o[i + 2]) / 255;
-      const k = exposure * cov * d.alpha * toneWeight(range, l) * 0.35;
-      if (k <= 0) return;
-      for (let c = 0; c < 3; c++) o[i + c] = mode === 'dodge' ? o[i + c] + (255 - o[i + c]) * k : o[i + c] * (1 - k);
-    });
-    return write(surface, rg);
-  };
 }
