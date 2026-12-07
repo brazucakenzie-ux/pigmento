@@ -38,9 +38,11 @@ export interface ToolBrush {
 export interface DirectPaint {
   /**
    * `layer` holds the pixels painted (a stand-in holding a piece's own pixels when painting on a
-   * piece), `start` is in those pixels, and `toTarget` carries a canvas point into them.
+   * piece), `start` is in those pixels, and `toTarget` carries a canvas point into them. `size`
+   * is the brush's diameter in those pixels and `spacing` its dab spacing (a fraction of it).
+   * `piece` says the stroke is on a piece's own pixels.
    */
-  begin(ctx: ToolContext, s: { layer: RasterLayer; start: Point; shape: DabShape; clip: MaskView | null; copy: number; toTarget: (p: Point) => Point }): DabOp | null;
+  begin(ctx: ToolContext, s: { layer: RasterLayer; start: Point; shape: DabShape; clip: MaskView | null; copy: number; toTarget: (p: Point) => Point; size: number; spacing: number; piece: boolean }): DabOp | null;
 }
 
 export interface BrushToolConfig {
@@ -257,7 +259,7 @@ export function createBrushTool(cfg: BrushToolConfig): Tool {
       const ops: DabOp[] = [];
       const toTarget = map ? (p: Point) => map.toPiece(p) ?? p : (p: Point) => p;
       for (let i = 0; i < copies.length; i++) {
-        const op = cfg.direct.begin(ctx, { layer: s.layer, start: copies[i](start), shape, clip: s.clip, copy: i, toTarget });
+        const op = cfg.direct.begin(ctx, { layer: s.layer, start: copies[i](start), shape, clip: s.clip, copy: i, toTarget, size: s.brush.size, spacing: s.brush.settings.spacing, piece: map !== null });
         if (!op) return null;
         ops.push(op);
       }

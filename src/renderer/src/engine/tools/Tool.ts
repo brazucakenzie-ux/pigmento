@@ -182,6 +182,8 @@ export interface ToolContext {
   restorePreviousTool(): void;
   /** Colour of the composited image (paper included) at a document pixel. */
   sampleColor(x: number, y: number): RGBA;
+  /** The composited image (paper included) over an area, straight RGBA (Sample all layers). */
+  sampleArea(r: Rect): Uint8ClampedArray;
   /** Snap a document point to the grid, guides, canvas and objects (when snapping is on). */
   snapPoint(p: Point): Point;
   /** Shift that lines a moving box up with the snap targets (shows alignment lines). */

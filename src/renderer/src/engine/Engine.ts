@@ -1455,6 +1455,10 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     return { r: d[0], g: d[1], b: d[2], a: d[3] };
   }
 
+  sampleArea(r: Rect): Uint8ClampedArray {
+    return this.flatten(false, r).data;
+  }
+
   /** Fill the selection (or, with none, the whole layer) on the active pixel layer with a colour, as one step. */
   fillSelection(paint: RGBA): boolean {
     this.commitLive(true);
