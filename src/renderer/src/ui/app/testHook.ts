@@ -3,6 +3,7 @@ import { prepared } from '@engine/model/editor/ModelPaint';
 import { triangulateFace } from '@engine/model/mesh';
 import { brushRegistry } from '@engine/brush/BrushRegistry';
 import { brushPreview } from '@engine/brush/preview';
+import { retouchSheet } from './retouchSheet';
 import { Selection } from '@engine/doc/Selection';
 import type { VectorNode, VectorShape } from '@engine/vector/model';
 import { engine } from '../state/engine';
@@ -272,6 +273,7 @@ export function installTestHook(): void {
     pixel: (x: number, y: number) => engine.sampleColor(x, y),
     shapeSheet,
     brushSheet,
+    retouchSheet,
     motionSheet,
     compareSheets,
     doc: () => ({ width: engine.doc.width, height: engine.doc.height }),

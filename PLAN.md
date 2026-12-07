@@ -864,20 +864,20 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
 - **New tools** (agreed: "Sponge, Liquify / push"): Sponge goes beside Dodge and burn in the Retouch menu, and Liquify gets its own entry there.
 - **Build-up** (agreed: "Up to the strength"): Blur, Sharpen, Dodge and burn, and Sponge work like paint with an opacity. One stroke takes an area as far as the strength and no further, however often it passes. Flow and pen pressure set how fast it gets there, and a new stroke adds more.
 - **Release** (agreed: "One milestone, 1.6.0").
-- **How these strokes work** (proposed for 10A): the tools paint a changed copy of the picture.
+- **How these strokes work** (agreed for 10A on 2026-12-07: "Yes, as proposed"): the tools paint a changed copy of the picture.
   - When the stroke starts, the layer is snapshotted, as Clone stamp does already.
   - The tool works out its changed copy (blurred, sharpened, lighter, more saturated) from the snapshot, tile by tile as the stroke reaches each tile, and only once a stroke.
   - The stroke's coverage builds up in a mask, as a brush stroke's does: flow, under the strength as its opacity.
   - Each pixel is the snapshot blended towards the changed copy by that coverage.
   - So the result no longer depends on spacing or speed, can't feed back on itself, and costs one filter pass per tile.
-- **Sample all layers** (proposed for 10A): an option on Smudge, Blur, Sharpen, Dodge and burn, and Sponge, off by default.
-- **Blur** (proposed for 10A): Gaussian, its width following the brush (about a tenth of the size, at least 1 px), worked out in separable passes so a 400 px brush stays fast. Edges into transparency don't darken.
-- **Sharpen** (proposed for 10A): an unsharp mask on lightness only (no coloured fringes), worked out from the snapshot, with its overshoot limited and a Threshold option so smooth areas and noise are left alone.
+- **Sample all layers** (agreed: "Off by default"): an option on Smudge, Blur, Sharpen, Dodge and burn, and Sponge, off when Pigmento is new.
+- **Blur** (agreed: "Follows the brush size", no slider of its own): Gaussian, its width following the brush (about a tenth of the size, at least 1 px), worked out in separable passes so a 400 px brush stays fast. Edges into transparency don't darken.
+- **Sharpen** (agreed: "Yes, as proposed"): an unsharp mask on lightness only (no coloured fringes), worked out from the snapshot, with its overshoot limited and a Threshold option so smooth areas and noise are left alone.
 - **Smudge** (proposed for 10B):
   - It picks up what's under it before laying its colours down, so it cleans itself as Strength says. At 100 %, it never cleans (finger painting through to the end).
   - Its colours are read and laid between pixels (bilinear), with a fine spacing of its own whatever the brush's, so there are no bands.
   - Finger painting is a new option.
-- **Dodge, burn and sponge** (proposed for 10A):
+- **Dodge, burn and sponge** (agreed: "Yes, as proposed"; Sponge agreed: "Its own tool", beside Dodge and burn):
   - Dodge and burn change lightness in a perceptual colour space (OKLab), keeping hue and saturation.
   - Protect tones, on by default, stops them clipping to white or black.
   - Sponge raises or lowers saturation in the same space: Saturate or Desaturate, with Strength.
@@ -891,7 +891,7 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
 - **Left out of 1.6.0** (proposed): changes to Clone stamp (as agreed), a healing brush, and a separate Liquify window with a mesh view and freeze masks.
 
 **Stop 10A — Blur, Sharpen, Dodge and burn, and Sponge (the tools that change the picture in place)**
-- [ ] 10.1 A golden sheet for the retouch tools (`tests/golden/retouch.png`): each tool across the same colour stripes, thin lines and soft gradient at three sizes, written with `PIGMENTO_UPDATE_GOLDEN=1` and reviewed. First it records today's tools, so every change after shows on it (+ e2e)
+- [x] 10.1 A golden sheet for the retouch tools (`tests/golden/retouch.png`): each tool across the same colour stripes, thin lines and soft gradient at three sizes, written with `PIGMENTO_UPDATE_GOLDEN=1` and reviewed. First it records today's tools, so every change after shows on it (+ e2e)
 - [ ] 10.2 Strokes that build up like paint: snapshot, tiles changed once a stroke, coverage built with flow under the strength and blended per pixel; selection, symmetry, pressure, pieces, and undo as one step. With Sample all layers, reading the picture as seen and writing to the active layer (+ unit tests: the same result at any spacing; a second pass in one stroke adds nothing past the strength; a new stroke adds more; e2e on an empty layer)
 - [ ] 10.3 Blur and Sharpen: a Gaussian blur as wide as the size says, separable and fast; sharpening on lightness only, with a threshold and limited overshoot (+ unit tests: no halo past a set amount on a hard edge, smooth noise left alone; perf e2e at 300 px)
 - [ ] 10.4 Dodge and burn in OKLab lightness, keeping hue and saturation, with Protect tones; Sponge, Saturate and Desaturate (+ unit tests, e2e)
