@@ -850,7 +850,7 @@ What's wrong today (found on 2026-12-07 by stroking each tool across colour stri
 - **Sharpen:** an unsharp mask applied again by every dab, with no threshold. It leaves bright coloured halos on edges, which pile up as you go over them, and sharpens noise too.
 - **Dodge and burn:** works straight on RGB, so dodging washes colours out to pastel and burning muddies them. It also adds up dab by dab.
 
-The milestone is split into six stops. Each ends with a working app, `npm run check` green and a report, then waits for "continue". Each item is ticked in the same commit as its work.
+The milestone is split into three stops (six at first, merged at the user's word on 2026-12-07): the tools that change the picture in place, then the tools that move paint, then polish and release. Each ends with a working app, `npm run check` green and a report, then waits for "continue". Each item is ticked in the same commit as its work.
 
 Words used in the UI:
 - **Strength:** how far one stroke takes an area (Blur, Sharpen, Dodge and burn, Sponge), as opacity does for paint. For Smudge, how far it drags colour.
@@ -871,54 +871,39 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
   - Each pixel is the snapshot blended towards the changed copy by that coverage.
   - So the result no longer depends on spacing or speed, can't feed back on itself, and costs one filter pass per tile.
 - **Sample all layers** (proposed for 10A): an option on Smudge, Blur, Sharpen, Dodge and burn, and Sponge, off by default.
-- **Blur** (proposed for 10B): Gaussian, its width following the brush (about a tenth of the size, at least 1 px), worked out in separable passes so a 400 px brush stays fast. Edges into transparency don't darken.
-- **Sharpen** (proposed for 10B): an unsharp mask on lightness only (no coloured fringes), worked out from the snapshot, with its overshoot limited and a Threshold option so smooth areas and noise are left alone.
-- **Smudge** (proposed for 10C):
+- **Blur** (proposed for 10A): Gaussian, its width following the brush (about a tenth of the size, at least 1 px), worked out in separable passes so a 400 px brush stays fast. Edges into transparency don't darken.
+- **Sharpen** (proposed for 10A): an unsharp mask on lightness only (no coloured fringes), worked out from the snapshot, with its overshoot limited and a Threshold option so smooth areas and noise are left alone.
+- **Smudge** (proposed for 10B):
   - It picks up what's under it before laying its colours down, so it cleans itself as Strength says. At 100 %, it never cleans (finger painting through to the end).
   - Its colours are read and laid between pixels (bilinear), with a fine spacing of its own whatever the brush's, so there are no bands.
   - Finger painting is a new option.
-- **Dodge, burn and sponge** (proposed for 10D):
+- **Dodge, burn and sponge** (proposed for 10A):
   - Dodge and burn change lightness in a perceptual colour space (OKLab), keeping hue and saturation.
   - Protect tones, on by default, stops them clipping to white or black.
   - Sponge raises or lowers saturation in the same space: Saturate or Desaturate, with Strength.
-- **Liquify** (proposed for 10E): a mode like Free transform.
+- **Liquify** (proposed for 10B): a mode like Free transform.
   - Picking it starts liquifying the active layer (or the selection).
   - Strokes push a field of moves, and the picture is drawn from the snapshot through those moves each time. Pixels are resampled once from the original and stay sharp, however much they're pushed about.
   - Modes: Push, Twirl (Alt turns the other way), Pinch, Bloat and Restore (paints the moves away), with Size, Strength and pen pressure.
   - Apply or Enter makes it one undo step, and Cancel or Esc drops it. Ctrl+Z inside takes back the last stroke.
-- **Speed** (proposed for 10F): under 16 ms from pointer to pixels (median) for every retouch tool at 300 px on a 4000 × 3000 picture, and for Liquify at 200 px on a 2000 × 1500 layer.
-- **AI assistants** (proposed for 10F): `brush_stroke` takes the retouch tools (smudge, blur, sharpen, dodge, burn, sponge) as a new option, rather than a new tool; Liquify stays by hand.
+- **Speed** (proposed for 10C): under 16 ms from pointer to pixels (median) for every retouch tool at 300 px on a 4000 × 3000 picture, and for Liquify at 200 px on a 2000 × 1500 layer.
+- **AI assistants** (proposed for 10C): `brush_stroke` takes the retouch tools (smudge, blur, sharpen, dodge, burn, sponge) as a new option, rather than a new tool; Liquify stays by hand.
 - **Left out of 1.6.0** (proposed): changes to Clone stamp (as agreed), a healing brush, and a separate Liquify window with a mesh view and freeze masks.
 
-**Stop 10A — Retouch strokes that build up like paint**
-- [ ] 10.1 A golden sheet for the retouch tools (`tests/golden/retouch.png`): each tool across the same colour stripes, thin lines and soft gradient at three sizes, written with `PIGMENTO_UPDATE_GOLDEN=1` and reviewed. First it records today's tools, so every later stop shows its change (+ e2e)
-- [ ] 10.2 The changed-copy stroke: snapshot, tiles changed once a stroke, coverage built with flow under the strength and blended per pixel; selection, symmetry, pressure, pieces, and undo as one step (+ unit tests: the same result at any spacing; a second pass in one stroke adds nothing past the strength; a new stroke adds more)
-- [ ] 10.3 Sample all layers, reading the picture as seen and writing to the active layer (+ unit tests, e2e on an empty layer)
-- [ ] 10.4 `npm run check` green; report
+**Stop 10A — Blur, Sharpen, Dodge and burn, and Sponge (the tools that change the picture in place)**
+- [ ] 10.1 A golden sheet for the retouch tools (`tests/golden/retouch.png`): each tool across the same colour stripes, thin lines and soft gradient at three sizes, written with `PIGMENTO_UPDATE_GOLDEN=1` and reviewed. First it records today's tools, so every change after shows on it (+ e2e)
+- [ ] 10.2 Strokes that build up like paint: snapshot, tiles changed once a stroke, coverage built with flow under the strength and blended per pixel; selection, symmetry, pressure, pieces, and undo as one step. With Sample all layers, reading the picture as seen and writing to the active layer (+ unit tests: the same result at any spacing; a second pass in one stroke adds nothing past the strength; a new stroke adds more; e2e on an empty layer)
+- [ ] 10.3 Blur and Sharpen: a Gaussian blur as wide as the size says, separable and fast; sharpening on lightness only, with a threshold and limited overshoot (+ unit tests: no halo past a set amount on a hard edge, smooth noise left alone; perf e2e at 300 px)
+- [ ] 10.4 Dodge and burn in OKLab lightness, keeping hue and saturation, with Protect tones; Sponge, Saturate and Desaturate (+ unit tests, e2e)
+- [ ] 10.5 Golden sheet updated and reviewed; `npm run check` green; report
 
-**Stop 10B — Blur and Sharpen**
-- [ ] 10.5 Blur: Gaussian, as wide as the size says, separable and fast (+ unit tests; perf e2e at 300 px)
-- [ ] 10.6 Sharpen: lightness only, a threshold, limited overshoot (+ unit tests: no halo past a set amount on a hard edge, smooth noise left alone)
-- [ ] 10.7 Golden sheet updated and reviewed; `npm run check` green; report
+**Stop 10B — Smudge and Liquify (the tools that move paint)**
+- [ ] 10.6 Smudge that picks up before it lays down, read and laid between pixels, with its own fine spacing and Strength as how far it drags; Finger painting (+ unit tests: a smear fades over the expected distance, no bands; e2e)
+- [ ] 10.7 Liquify: a mode with a field of moves over the layer's (or selection's) snapshot, drawn from the original each time; Push, Twirl, Pinch, Bloat and Restore, with size, strength and pressure; Apply, Cancel, Ctrl+Z inside, and one undo step (+ unit tests, e2e)
+- [ ] 10.8 Golden sheet updated and reviewed; `npm run check` green; report
 
-**Stop 10C — Smudge**
-- [ ] 10.8 Smudge that picks up before it lays down, read and laid between pixels, with its own fine spacing and Strength as how far it drags (+ unit tests: a smear fades over the expected distance, no bands)
-- [ ] 10.9 Finger painting (+ e2e)
-- [ ] 10.10 Golden sheet updated and reviewed; `npm run check` green; report
-
-**Stop 10D — Dodge, burn and sponge**
-- [ ] 10.11 Dodge and burn in OKLab lightness, keeping hue and saturation, with Protect tones (+ unit tests)
-- [ ] 10.12 Sponge: Saturate and Desaturate (+ unit tests, e2e)
-- [ ] 10.13 Golden sheet updated and reviewed; `npm run check` green; report
-
-**Stop 10E — Liquify**
-- [ ] 10.14 The liquify mode: a field of moves over the layer's (or selection's) snapshot, drawn from the original each time; Apply, Cancel, Ctrl+Z inside, and one undo step (+ unit tests)
-- [ ] 10.15 Push, Twirl, Pinch, Bloat and Restore, with size, strength and pressure (+ unit tests, e2e)
-- [ ] 10.16 `npm run check` green; report
-
-**Stop 10F — Polish and release**
-- [ ] 10.17 Accessibility: axe audit of the new options and of Liquify's options bar in light, dark and high contrast (+ e2e)
-- [ ] 10.18 Performance: the budgets above (made fast enough if missed, not lowered) (+ perf e2e)
-- [ ] 10.19 AI assistants: `brush_stroke` with the retouch tools, `docs/mcp.md` regenerated (+ e2e)
-- [ ] 10.20 User guide (Retouch), README, CHANGELOG 1.6.0, version 1.6.0
-- [ ] 10.21 `npm run check` green, installer rebuilt and smoke-tested; tag `v1.6.0` and publish the release; install it on this PC
+**Stop 10C — Polish and release**
+- [ ] 10.9 Accessibility and speed: axe audit of the new options and of Liquify's options bar in light, dark and high contrast; the speed budgets above, made fast enough if missed, not lowered (+ e2e, perf e2e)
+- [ ] 10.10 AI assistants: `brush_stroke` with the retouch tools, `docs/mcp.md` regenerated (+ e2e)
+- [ ] 10.11 User guide (Retouch), README, CHANGELOG 1.6.0, version 1.6.0
+- [ ] 10.12 `npm run check` green, installer rebuilt and smoke-tested; tag `v1.6.0` and publish the release; install it on this PC
