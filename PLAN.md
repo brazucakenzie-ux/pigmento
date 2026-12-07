@@ -895,7 +895,20 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
 - [x] 10.2 Strokes that build up like paint: snapshot, tiles changed once a stroke, coverage built with flow under the strength and blended per pixel; selection, symmetry, pressure, pieces, and undo as one step. With Sample all layers, reading the picture as seen and writing to the active layer (+ unit tests: the same result at any spacing; a second pass in one stroke adds nothing past the strength; a new stroke adds more; e2e on an empty layer, which comes with Blur in 10.3, the first tool to use it)
 - [x] 10.3 Blur and Sharpen: a Gaussian blur as wide as the size says, separable and fast (wide ones on a coarser grid lined up with the picture); sharpening on lightness only, with a threshold and limited overshoot. Strokes blend once per pointer move, and the changed copy is worked out in blocks as dabs reach them (+ unit tests: no halo past a set amount on a hard edge, smooth noise left alone, the coarse blur within 2 levels of the exact one, seamless tiles; perf e2e at 300 px for Blur and Sharpen, under 16 ms like the brush)
 - [x] 10.4 Dodge and burn in OKLab lightness, keeping hue and saturation, with Protect tones; Sponge, Saturate and Desaturate (+ unit tests, e2e)
-- [ ] 10.5 Golden sheet updated and reviewed; `npm run check` green; report
+- [x] 10.5 Golden sheet updated and reviewed; `npm run check` green; report
+- Stop 10A notes: lint, type-check, 853 unit tests and 224 e2e tests pass (22 opt-in skipped).
+  - **Blur:** a Gaussian about a tenth of the brush wide (σ = size / 10, at least 0.6 px), premultiplied so edges into transparency keep their colour. Wide ones (σ of 4 or more) are worked out on a grid a quarter of σ apart, lined up with the picture and filled in between: within 2 levels of the exact blur (1.3 measured), and tiles meet exactly.
+  - **Sharpen:** on OKLab lightness only, σ from 0.7 to 3 px with the brush, amount 1.5, at most 0.02 past the lightest or darkest of the 3 × 3 pixels around, and Threshold (4 levels when new). On the golden sheet's hard stripes it changes almost nothing (they're already sharp, and the limit stops rims), where the old one left yellow, cyan and magenta fringes.
+  - **Dodge and burn, Sponge:** OKLab lightness moved towards white or black by the range's weight, 75 % of the way with Protect tones (a colour that can't show at its new lightness loses saturation, not hue), all the way without it (each channel clipped). Sponge doubles saturation as far as it fits, or takes it all away.
+  - **Speed:** the first build missed the budget badly: Blur at 300 px on 4000 × 3000 took a median of 77 ms a pointer move, where the paint brush takes 13.9 with the same drag; Sharpen, Dodge and Sponge took 37–52 ms to work out each new tile. Now:
+    - dabs only add coverage, and the pixels are blended once a pointer move (`DabOp.flush`), straight into the layer's tiles;
+    - plain round dabs take their coverage from a table by squared distance, visiting only the pixels inside the circle;
+    - wide blurs use the coarser grid above;
+    - the changed copy is worked out in 64 px blocks as dabs reach them, for the filters that read only a few pixels around each (whole tiles for wide blurs);
+    - OKLab without `pow` (an sRGB table, plain cubes) and with colour caches.
+    The perf test covers Blur (14.3 ms median, p95 23) and Sharpen (14.6, p95 19); Dodge and Sponge measured about 9.
+  - **Golden sheet:** regenerated with the two Sponge rows and reviewed close up: Blur is smooth across tile edges, with no seams or blocks; Dodge keeps a blue blue rather than lavender; Burn darkens without mud. Smudge's row is unchanged (10B).
+  - **Tests:** a full-strength Sponge stroke with the soft brush (flow 0.6, hardness 0) reaches about 98 % in one pass, as paint does, so the e2e asks for almost grey rather than exactly grey.
 
 **Stop 10B — Smudge and Liquify (the tools that move paint)**
 - [ ] 10.6 Smudge that picks up before it lays down, read and laid between pixels, with its own fine spacing and Strength as how far it drags; Finger painting (+ unit tests: a smear fades over the expected distance, no bands; e2e)
