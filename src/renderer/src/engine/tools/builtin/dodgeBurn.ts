@@ -1,6 +1,7 @@
-import { TONE_RANGES, toneOp, type ToneRange } from '../../brush/retouch';
+import { TONE_RANGES, type ToneRange } from '../../brush/retouch';
+import { toneFilter } from '../../brush/retouchFilters';
 import type { I18nKey } from '../../../i18n';
-import { createRetouchTool, STRENGTH } from '../retouchTools';
+import { createRetouchTool, SAMPLE_ALL, STRENGTH } from '../retouchTools';
 import { registerTool } from '../ToolRegistry';
 
 export default registerTool(
@@ -25,8 +26,10 @@ export default registerTool(
       },
       { key: 'range', type: 'segmented', labelKey: 'opt.toneRange', default: 'midtones', choices: TONE_RANGES.map((r) => ({ value: r, labelKey: `opt.toneRange.${r}` as I18nKey })) },
       STRENGTH(30, 'opt.exposure'),
+      { key: 'protectTones', type: 'toggle', labelKey: 'opt.protectTones', default: true },
+      SAMPLE_ALL,
     ],
-    op: (_ctx, o, s) =>
-      toneOp(s.layer.surface, s.shape, s.clip, o.mode === 'burn' ? 'burn' : 'dodge', (TONE_RANGES as readonly string[]).includes(String(o.range)) ? (o.range as ToneRange) : 'midtones', Number(o.strength ?? 30) / 100),
+    filter: (o) =>
+      toneFilter(o.mode === 'burn' ? 'burn' : 'dodge', (TONE_RANGES as readonly string[]).includes(String(o.range)) ? (o.range as ToneRange) : 'midtones', o.protectTones !== false),
   }),
 );

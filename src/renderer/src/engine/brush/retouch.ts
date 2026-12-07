@@ -6,10 +6,18 @@ import { dabBounds, forEachDabPixel, type Dab, type DabShape } from './dab';
 
 /**
  * Retouching dabs: each reads the layer's pixels under the dab and writes changed ones back
- * (smudge, blur, sharpen, clone, dodge/burn). Coverage comes from the brush tip, times the
- * selection. Pixels are blended premultiplied so transparent edges don't darken.
+ * (smudge, clone). Coverage comes from the brush tip, times the selection. Pixels are blended
+ * premultiplied so transparent edges don't darken. Blur, Sharpen, Dodge and burn, and Sponge
+ * paint a changed copy instead (retouchStroke.ts, retouchFilters.ts).
  */
-export type DabOp = (d: Dab) => Rect | null;
+export type DabOp = {
+  (d: Dab): Rect | null;
+  /**
+   * Writes what the dabs so far put off (a stroke that blends once per pointer move rather than
+   * once per dab). Called before the dabs' area is shown and before the stroke ends.
+   */
+  flush?: () => void;
+};
 
 interface Region {
   box: Rect;
@@ -58,65 +66,6 @@ function mixInto(out: Uint8ClampedArray, i: number, r: number, g: number, b: num
   out[i + 3] = na;
 }
 
-/** Box-blurred (premultiplied) value at (x, y) from the region's source, radius r. */
-function blurred(rg: Region, x: number, y: number, r: number): [number, number, number, number] {
-  let pr = 0;
-  let pg = 0;
-  let pb = 0;
-  let pa = 0;
-  let n = 0;
-  for (let yy = y - r; yy <= y + r; yy++) {
-    const ry = yy - rg.sy;
-    if (ry < 0 || ry * rg.sw >= rg.src.length / 4) continue;
-    for (let xx = x - r; xx <= x + r; xx++) {
-      const rx = xx - rg.sx;
-      if (rx < 0 || rx >= rg.sw) continue;
-      const i = (ry * rg.sw + rx) * 4;
-      const a = rg.src[i + 3];
-      pr += rg.src[i] * a;
-      pg += rg.src[i + 1] * a;
-      pb += rg.src[i + 2] * a;
-      pa += a;
-      n++;
-    }
-  }
-  if (!n || pa === 0) return [0, 0, 0, 0];
-  return [pr / pa, pg / pa, pb / pa, pa / n];
-}
-
-const blurRadius = (d: Dab) => Math.max(1, Math.min(6, Math.round(d.size / 20)));
-
-/** Blur: softens what's under the brush (repeated dabs blur more). */
-export function blurOp(surface: Surface, shape: DabShape, clip: MaskView | null, strength: number): DabOp {
-  return (d) => {
-    const r = blurRadius(d);
-    const rg = region(surface, d, r);
-    if (!rg) return null;
-    covered(d, shape, rg.box, clip, (x, y, cov) => {
-      const [br, bg, bb, ba] = blurred(rg, x, y, r);
-      mixInto(rg.out, ((y - rg.box.y) * rg.box.w + (x - rg.box.x)) * 4, br, bg, bb, ba, Math.min(1, strength * cov * d.alpha));
-    });
-    return write(surface, rg);
-  };
-}
-
-/** Sharpen: pushes each pixel away from its blurred surroundings (an unsharp mask). */
-export function sharpenOp(surface: Surface, shape: DabShape, clip: MaskView | null, strength: number): DabOp {
-  return (d) => {
-    const r = blurRadius(d);
-    const rg = region(surface, d, r);
-    if (!rg) return null;
-    covered(d, shape, rg.box, clip, (x, y, cov) => {
-      const [br, bg, bb] = blurred(rg, x, y, r);
-      const i = ((y - rg.box.y) * rg.box.w + (x - rg.box.x)) * 4;
-      const k = strength * cov * d.alpha * 0.6;
-      rg.out[i] = rg.out[i] + (rg.out[i] - br) * k;
-      rg.out[i + 1] = rg.out[i + 1] + (rg.out[i + 1] - bg) * k;
-      rg.out[i + 2] = rg.out[i + 2] + (rg.out[i + 2] - bb) * k;
-    });
-    return write(surface, rg);
-  };
-}
 
 /**
  * Smudge: the brush picks up the colours under it and drags them along. It keeps `strength` of
@@ -214,21 +163,4 @@ export function toneWeight(range: ToneRange, l: number): number {
   if (range === 'shadows') return 1 - s(0.05, 0.6, l);
   if (range === 'highlights') return s(0.4, 0.95, l);
   return 1 - Math.min(1, Math.abs(l - 0.5) * 2) ** 2;
-}
-
-/** Dodge lightens, burn darkens, the chosen tonal range (a little per dab, building up). */
-export function toneOp(surface: Surface, shape: DabShape, clip: MaskView | null, mode: 'dodge' | 'burn', range: ToneRange, exposure: number): DabOp {
-  return (d) => {
-    const rg = region(surface, d, 0);
-    if (!rg) return null;
-    covered(d, shape, rg.box, clip, (x, y, cov) => {
-      const i = ((y - rg.box.y) * rg.box.w + (x - rg.box.x)) * 4;
-      const o = rg.out;
-      const l = (0.299 * o[i] + 0.587 * o[i + 1] + 0.114 * o[i + 2]) / 255;
-      const k = exposure * cov * d.alpha * toneWeight(range, l) * 0.35;
-      if (k <= 0) return;
-      for (let c = 0; c < 3; c++) o[i + c] = mode === 'dodge' ? o[i + c] + (255 - o[i + c]) * k : o[i + c] * (1 - k);
-    });
-    return write(surface, rg);
-  };
 }

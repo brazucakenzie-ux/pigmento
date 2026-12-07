@@ -1,5 +1,5 @@
-import { blurOp } from '../../brush/retouch';
-import { createRetouchTool, STRENGTH } from '../retouchTools';
+import { blurFilter } from '../../brush/retouchFilters';
+import { createRetouchTool, SAMPLE_ALL, STRENGTH } from '../retouchTools';
 import { registerTool } from '../ToolRegistry';
 
 export default registerTool(
@@ -11,7 +11,7 @@ export default registerTool(
     shortcut: 'K',
     order: 20,
     historyLabel: 'history.blurBrush',
-    options: [STRENGTH(50)],
-    op: (_ctx, o, s) => blurOp(s.layer.surface, s.shape, s.clip, Number(o.strength ?? 50) / 100),
+    options: [STRENGTH(50), SAMPLE_ALL],
+    filter: (_o, size) => blurFilter(size),
   }),
 );

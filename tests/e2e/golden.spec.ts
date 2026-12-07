@@ -81,6 +81,41 @@ test('every built-in brush matches its golden image', async () => {
   expect(changed).toEqual([]);
 });
 
+const RETOUCH_W = 320;
+const RETOUCH_H = 160;
+
+/**
+ * Every retouch tool's stroke, dragged through the tool itself across colour stripes, a grey ramp
+ * and thin lines at three sizes, against the committed sheet. A tool whose result changes fails
+ * by name; after an intended change, run with PIGMENTO_UPDATE_GOLDEN=1 and review
+ * tests/golden/retouch.png.
+ */
+test('every retouch tool matches its golden image', async () => {
+  h = await launchApp();
+  const { page } = h;
+  await ready(page);
+  const sheet = await page.evaluate(([w, hh]) => window.__pigmentoTest!.retouchSheet(w, hh), [RETOUCH_W, RETOUCH_H] as const);
+  const cols = sheet.w / RETOUCH_W;
+  const png = path.join(GOLDEN, 'retouch.png');
+  const meta = path.join(GOLDEN, 'retouch.json');
+  if (process.env.PIGMENTO_UPDATE_GOLDEN) {
+    mkdirSync(GOLDEN, { recursive: true });
+    writeFileSync(png, Buffer.from(sheet.png));
+    writeFileSync(meta, `${JSON.stringify({ cellW: RETOUCH_W, cellH: RETOUCH_H, cols, ids: sheet.ids }, null, 1)}\n`);
+    test.info().annotations.push({ type: 'golden', description: `wrote ${sheet.ids.length} strokes to ${png}` });
+    return;
+  }
+  expect(existsSync(png), 'Golden image missing: run with PIGMENTO_UPDATE_GOLDEN=1').toBe(true);
+  const saved = JSON.parse(readFileSync(meta, 'utf8')) as { ids: string[] };
+  expect(sheet.ids).toEqual(saved.ids);
+  const counts = await page.evaluate(([a, b, w, k, hh]) => window.__pigmentoTest!.compareSheets([...a], [...b], w, k, hh), [sheet.png, [...readFileSync(png)], RETOUCH_W, cols, RETOUCH_H] as const);
+  expect(counts[0], 'The retouch sheet changed size').not.toBe(-1);
+  const limit = RETOUCH_W * RETOUCH_H * 0.01;
+  const changed = counts.map((n, i) => ({ id: sheet.ids[i], pixels: n })).filter((c) => c.id && c.pixels > limit);
+  if (changed.length) writeFileSync(test.info().outputPath('retouch-actual.png'), Buffer.from(sheet.png));
+  expect(changed).toEqual([]);
+});
+
 const CUBE = 200;
 
 /**

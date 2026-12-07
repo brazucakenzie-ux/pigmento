@@ -38,6 +38,20 @@ function smooth(t: number): number {
 }
 
 /**
+ * A plain (round or square) tip's coverage at `dist` from its centre (1 at the rim), for its
+ * hardness (0–1) and anti-aliasing width (in the same units): 0 outside.
+ */
+export function tipCoverage(dist: number, hard: number, aa: number): number {
+  if (dist >= 1 + aa) return 0;
+  const cov = Math.min(1, (1 - dist) / aa + 0.5);
+  if (hard < 1 && dist > hard) {
+    const fall = smooth((dist - hard) / (1 - hard));
+    if (fall < cov) return fall;
+  }
+  return cov;
+}
+
+/**
  * Calls `fn(x, y, coverage)` for every pixel of `sub` the dab covers (coverage 0–1). The tip is
  * rotated by the dab's angle and squashed by its roundness.
  */
@@ -89,11 +103,7 @@ export function forEachDabPixel(d: Dab, shape: DabShape, sub: Rect, fn: (x: numb
       } else {
         const dist = tip === 'square' ? Math.max(Math.abs(u), Math.abs(v)) : Math.sqrt(u * u + v * v);
         if (dist >= 1 + aa) continue;
-        cov = Math.min(1, (1 - dist) / aa + 0.5);
-        if (hard < 1 && dist > hard) {
-          const fall = smooth((dist - hard) / (1 - hard));
-          if (fall < cov) cov = fall;
-        }
+        cov = tipCoverage(dist, hard, aa);
       }
       if (cov <= 0) continue;
       if (tex) {

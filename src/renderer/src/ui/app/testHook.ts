@@ -3,6 +3,7 @@ import { prepared } from '@engine/model/editor/ModelPaint';
 import { triangulateFace } from '@engine/model/mesh';
 import { brushRegistry } from '@engine/brush/BrushRegistry';
 import { brushPreview } from '@engine/brush/preview';
+import { retouchSheet } from './retouchSheet';
 import { Selection } from '@engine/doc/Selection';
 import type { VectorNode, VectorShape } from '@engine/vector/model';
 import { engine } from '../state/engine';
@@ -272,6 +273,7 @@ export function installTestHook(): void {
     pixel: (x: number, y: number) => engine.sampleColor(x, y),
     shapeSheet,
     brushSheet,
+    retouchSheet,
     motionSheet,
     compareSheets,
     doc: () => ({ width: engine.doc.width, height: engine.doc.height }),
@@ -280,6 +282,16 @@ export function installTestHook(): void {
       return { index: h.index, length: h.length, dirty: h.dirty };
     },
     tool: () => engine.activeToolIdValue,
+    /** Pick a tool and set some of its options (the rest stay as they are). */
+    useTool: (id: string, options: Record<string, unknown> = {}) => {
+      engine.setTool(id);
+      engine.setToolOptions(id, { ...engine.options(id), ...options });
+    },
+    /** One layer's own pixel (not the picture's). */
+    layerPixel: (id: string, x: number, y: number) => {
+      const l = engine.doc.layerById(id);
+      return l?.kind === 'raster' ? l.surface.getPixel(x, y) : null;
+    },
     docToScreen: (x: number, y: number) => {
       const r = engine.overlay.canvas.getBoundingClientRect();
       const p = engine.view.toScreen(x, y);

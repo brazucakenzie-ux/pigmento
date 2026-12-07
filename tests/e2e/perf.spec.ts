@@ -343,6 +343,40 @@ test('3D: a brush stroke on a tilted piece stays within the latency budget', asy
   expect((await page.evaluate(() => window.__pigmentoTest!.history())).length).toBe(steps + 8);
 });
 
+for (const [tool, name] of [
+  ['blur', 'Blur'],
+  ['sharpen', 'Sharpen'],
+] as const) {
+  test(`retouch: ${name} with a 300 px brush on a 4000 × 3000 picture stays within the latency budget`, async () => {
+    test.setTimeout(120_000);
+    h = await launchApp();
+    const { page } = h;
+    await ready(page);
+    await newImage(page, 4000, 3000);
+    // Stripes to retouch.
+    await page.evaluate(() => {
+      const t = window.__pigmentoTest!;
+      const id = t.layers().activeId;
+      for (let x = 0; x < 4000; x += 80) t.fillLayer(id, x % 160 ? { r: 230, g: 190, b: 40, a: 255 } : { r: 40, g: 70, b: 200, a: 255 }, { x, y: 0, w: 80, h: 3000 });
+    });
+    await page.evaluate((id) => window.__pigmentoTest!.useTool(id, { size: 300 }), tool);
+    const steps = (await page.evaluate(() => window.__pigmentoTest!.history())).length;
+    await page.evaluate(() => window.__pigmentoTest!.perfStart());
+    for (let i = 0; i < 6; i++) {
+      await drag(page, [
+        [300 + i * 500, 400],
+        [500 + i * 500, 1500],
+        [300 + i * 500, 2600],
+      ]);
+    }
+    const lat = await page.evaluate(() => window.__pigmentoTest!.perfLatency());
+    console.warn(`4000×3000, ${name} at 300 px, pointer → pixels (ms): median`, lat.median?.toFixed(1), 'p95', lat.p95?.toFixed(1));
+    expect(lat.median).not.toBeNull();
+    expect(lat.median!).toBeLessThan(16);
+    expect((await page.evaluate(() => window.__pigmentoTest!.history())).length).toBe(steps + 6);
+  });
+}
+
 test('3D: a still export of a shaded box of 1024 px faces at 4000 × 3000 in under 2 s', async () => {
   test.setTimeout(120_000);
   h = await launchApp();

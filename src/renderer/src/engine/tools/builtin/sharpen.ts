@@ -1,5 +1,5 @@
-import { sharpenOp } from '../../brush/retouch';
-import { createRetouchTool, STRENGTH } from '../retouchTools';
+import { sharpenFilter } from '../../brush/retouchFilters';
+import { createRetouchTool, SAMPLE_ALL, STRENGTH } from '../retouchTools';
 import { registerTool } from '../ToolRegistry';
 
 export default registerTool(
@@ -11,7 +11,12 @@ export default registerTool(
     shortcut: 'K',
     order: 30,
     historyLabel: 'history.sharpenBrush',
-    options: [STRENGTH(30)],
-    op: (_ctx, o, s) => sharpenOp(s.layer.surface, s.shape, s.clip, Number(o.strength ?? 30) / 100),
+    options: [
+      STRENGTH(50),
+      // Lightness differences smaller than this (in levels of 255) are left alone: smooth areas and noise.
+      { key: 'threshold', type: 'slider', labelKey: 'opt.threshold', min: 0, max: 50, step: 1, default: 4 },
+      SAMPLE_ALL,
+    ],
+    filter: (o, size) => sharpenFilter(size, Number(o.threshold ?? 4)),
   }),
 );

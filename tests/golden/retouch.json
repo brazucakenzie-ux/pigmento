@@ -1,0 +1,28 @@
+{
+ "cellW": 320,
+ "cellH": 160,
+ "cols": 3,
+ "ids": [
+  "smudge-12",
+  "smudge-40",
+  "smudge-120",
+  "blur-12",
+  "blur-40",
+  "blur-120",
+  "sharpen-12",
+  "sharpen-40",
+  "sharpen-120",
+  "dodge-12",
+  "dodge-40",
+  "dodge-120",
+  "burn-12",
+  "burn-40",
+  "burn-120",
+  "saturate-12",
+  "saturate-40",
+  "saturate-120",
+  "desaturate-12",
+  "desaturate-40",
+  "desaturate-120"
+ ]
+}

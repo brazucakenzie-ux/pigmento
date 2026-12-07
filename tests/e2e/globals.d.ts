@@ -6,8 +6,14 @@ export interface PigmentoTestHook {
   doc(): { width: number; height: number };
   history(): { index: number; length: number; dirty: boolean };
   brushSheet(cellW: number, cellH: number, cols: number): Promise<{ ids: string[]; w: number; h: number; png: number[] }>;
+  /** Every retouch tool's stroke across the same picture at three sizes (replaces the picture). */
+  retouchSheet(cellW: number, cellH: number): Promise<{ ids: string[]; w: number; h: number; png: number[] }>;
   motionSheet(): Promise<{ ids: string[]; w: number; h: number; png: number[] }>;
   tool(): string;
+  /** Pick a tool and set some of its options (the rest stay as they are). */
+  useTool(id: string, options?: Record<string, unknown>): void;
+  /** One layer's own pixel (not the picture's); null if it isn't a pixels layer. */
+  layerPixel(id: string, x: number, y: number): { r: number; g: number; b: number; a: number } | null;
   docToScreen(x: number, y: number): { x: number; y: number };
   liveKind(): string | null;
   selection(): { x: number; y: number; w: number; h: number } | null;
