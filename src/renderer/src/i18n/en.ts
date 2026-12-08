@@ -860,6 +860,7 @@ export const en = {
   'palette.inUse': 'Palette in use',
   'palette.menu': 'Palette options',
   'palette.add': 'Add colour 1',
+  'colors.allCustom': 'All {count} custom colours',
   'palette.new': 'New palette…',
   'palette.rename': 'Rename palette…',
   'palette.duplicate': 'Duplicate palette…',

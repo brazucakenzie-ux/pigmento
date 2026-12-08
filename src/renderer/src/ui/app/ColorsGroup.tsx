@@ -9,12 +9,15 @@ import { useCallback, useRef, useState } from 'react';
 import { Popover } from '../components/Popover';
 import { PALETTE } from './paletteDefaults';
 import { inUse } from '../services/paletteOps';
+import { addCustomColor } from '../services/palette';
+import { AddColorButton, CustomColorGrid, PaletteChooser, PaletteMenuButton } from './ColorsPanel';
 
 export { PALETTE } from './paletteDefaults';
 
-/** Swatches shown in the ribbon; a bigger imported palette shows the rest in a popover. */
+/** Swatches shown in the ribbon's top rows; a bigger palette shows the rest in a popover. */
 const RIBBON_SWATCHES = 24;
-const CUSTOM_SLOTS = 12;
+/** Custom colours shown in the ribbon's row, before the button for all of them. */
+const CUSTOM_SHOWN = 11;
 
 function Swatch({ color, hex }: { color: RGBA; hex: string }) {
   const label = t('colors.swatch', { hex: hex.toUpperCase() });
@@ -46,7 +49,8 @@ export function ColorsGroup() {
   const custom = useUi((s) => inUse(s.settings.colors).colors);
   const swap = action('swapColors');
   const swapKey = useShortcut('swapColors');
-  const slots = Array.from({ length: CUSTOM_SLOTS }, (_, i) => custom[i] ?? null);
+  // Empty slots after the colours, up to the button for all of them; each adds colour 1.
+  const empty = Math.max(0, CUSTOM_SHOWN - custom.length);
   const palette = useUi((s) => s.settings.colors.palette) ?? PALETTE;
   return (
     <div className="colors-group">
@@ -80,26 +84,31 @@ export function ColorsGroup() {
           <Icon name="swap" size={13} />
         </button>
       </div>
-      <div className="palette" role="group" aria-label={t('colors.palette')}>
-        {/* A bigger palette gives its last cell to a button showing all of it. */}
-        {palette.slice(0, palette.length > RIBBON_SWATCHES ? RIBBON_SWATCHES - 1 : RIBBON_SWATCHES).map((hex) => (
-          <Swatch key={hex} hex={hex} color={parseHex(hex)!} />
-        ))}
-        {palette.length > RIBBON_SWATCHES ? <MorePalette palette={palette} /> : null}
-        {slots.map((hex, i) =>
-          hex ? (
-            <Swatch key={`c${i}`} hex={hex.slice(0, 7)} color={parseHex(hex)!} />
-          ) : (
+      <div className="palette-block">
+        <div className="palette" role="group" aria-label={t('colors.palette')}>
+          {/* A bigger palette gives its last cell to a button showing all of it. */}
+          {palette.slice(0, palette.length > RIBBON_SWATCHES ? RIBBON_SWATCHES - 1 : RIBBON_SWATCHES).map((hex) => (
+            <Swatch key={hex} hex={hex} color={parseHex(hex)!} />
+          ))}
+          {palette.length > RIBBON_SWATCHES ? <MorePalette palette={palette} /> : null}
+        </div>
+        {/* The palette in use: its first colours, empty slots that add colour 1, and all of it. */}
+        <div className="palette-custom">
+          <CustomColorGrid limit={CUSTOM_SHOWN} className="palette-custom-grid" label={t('colors.custom')} />
+          {Array.from({ length: empty }, (_, i) => (
             <button
               key={`e${i}`}
               type="button"
               className="swatch empty"
-              aria-label={t('colors.addCustom')}
-              data-tip={t('colors.addCustom')}
-              onClick={() => openDialog({ kind: 'editColors', target: 'primary' })}
-            />
-          ),
-        )}
+              aria-label={t('palette.add')}
+              data-tip={t('palette.add')}
+              onClick={() => addCustomColor(colors.primary)}
+            >
+              {i === 0 ? <Icon name="plus" size={12} /> : null}
+            </button>
+          ))}
+          <MoreCustom count={custom.length} />
+        </div>
       </div>
       <button
         type="button"
@@ -111,6 +120,29 @@ export function ColorsGroup() {
         <span className="rb-label">{t('colors.edit')}</span>
       </button>
     </div>
+  );
+}
+
+/** All the custom colours of the palette in use, with its chooser, + and menu. */
+function MoreCustom({ count }: { count: number }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const label = t('colors.allCustom', { count });
+  return (
+    <>
+      <button ref={ref} type="button" className="swatch palette-more" aria-haspopup="dialog" aria-expanded={open} aria-label={label} data-tip={label} onClick={() => setOpen((o) => !o)}>
+        <Icon name="chevron-down" size={12} />
+      </button>
+      <Popover anchor={ref} open={open} onClose={close} label={t('colors.custom')} className="palette-popover custom-popover">
+        <div className="palette-bar">
+          <PaletteChooser />
+          <AddColorButton />
+          <PaletteMenuButton />
+        </div>
+        {count === 0 ? <p className="colors-panel-empty">{t('palette.empty')}</p> : <CustomColorGrid className="swatch-grid custom-all" label={t('colors.custom')} />}
+      </Popover>
+    </>
   );
 }
 

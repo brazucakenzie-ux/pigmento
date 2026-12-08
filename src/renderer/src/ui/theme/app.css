@@ -473,6 +473,43 @@
   transform: none;
 }
 
+/* The ribbon's custom row: the palette in use's first colours, empty slots, and all of it. */
+.palette-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.palette-block .palette {
+  margin-top: 2px;
+}
+.palette-custom {
+  display: flex;
+  gap: 3px;
+}
+.palette-custom-grid {
+  display: flex;
+  gap: 3px;
+}
+.swatch.empty {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+.custom-popover {
+  width: 300px;
+  --swatch-size: 24px;
+}
+/* Only while open: a closed popover stays hidden (the browser's own rule). */
+.custom-popover:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.custom-all {
+  max-height: 260px;
+  overflow: auto;
+}
+
 /* ---------- Colours panel ---------- */
 .colors-panel {
   display: flex;

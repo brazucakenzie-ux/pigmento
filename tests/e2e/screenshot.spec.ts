@@ -420,7 +420,7 @@ test('capture palettes', async () => {
     await page.waitForTimeout(300);
     await shot('palette-dialog');
     await page.getByRole('dialog', { name: 'Edit colours' }).getByRole('button', { name: 'Cancel' }).click();
-    await page.getByRole('button', { name: 'All 40 palette colours' }).click();
+    await page.getByRole('button', { name: 'All 40 custom colours' }).click();
     await page.waitForTimeout(200);
     await shot('palette-more');
     console.warn('errors:', JSON.stringify(h.errors));
