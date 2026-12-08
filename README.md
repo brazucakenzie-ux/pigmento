@@ -8,7 +8,7 @@ Pigmento is a painting app for Windows 11 with the classic Paint layout. It also
 
 ## Features
 
-- **Everything Paint does:** pencil, brush, eraser, fill, colour picker, magnifier, text, line and curve, rectangles, ellipses and polygons. You can also select, crop, resize, rotate and flip, copy and paste, print, and set the picture as your desktop background.
+- **Everything Paint does:** pencil, brush, eraser, fill, colour picker, magnifier, text, line and curve, rectangles, ellipses and polygons, with palettes of up to 256 custom colours in a Colours panel. You can also select, crop, resize, rotate and flip, copy and paste, print, and set the picture as your desktop background.
 - **Two modes:** Simple keeps the Paint essentials, and Full adds everything below. Switch at any time.
 - **Layers:** groups, 15 blend modes, opacity, merging and flattening, and editable shape layers. Projects (`.pigm`) keep all of it. PNG, JPEG, WebP, BMP and GIF open and save too.
 - **Selections:** rectangle, ellipse, free-form, polygon, magic wand and colour range; add, subtract and intersect; feather, grow, shrink and border; saved selections; free transform with skew and perspective.

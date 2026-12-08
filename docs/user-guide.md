@@ -63,12 +63,22 @@ The left mouse button paints with colour 1 and the right button with colour 2. H
 
 ## Colours
 
-The Colours group shows colour 1 and colour 2 and a palette of swatches.
+The Colours group in the Home tab shows colour 1 and colour 2, two rows of Pigmento's colours, and a row of your own custom colours.
 
-- Click a swatch to set colour 1, right-click to set colour 2.
+- Click a swatch to set colour 1, right-click Pigmento's colours to set colour 2.
 - **X** swaps the two colours, and **D** puts them back to black and white.
-- **Edit colours** opens a colour picker with HSV, RGB, hex and alpha, and remembers your recent and custom colours.
-- Palettes can be imported from `.json`, GIMP `.gpl` and Adobe `.ase` files, and exported as `.json`.
+- **Edit colours** opens a colour picker with HSV, RGB, hex and alpha, and remembers your recent colours. **Add to custom colours** keeps the colour.
+
+### Custom colours and palettes
+
+Your custom colours are kept in **palettes**, up to 256 colours each; "My colours" is the first. They're the same for every picture.
+
+- **+**, or an empty slot in the ribbon's custom row, adds colour 1 at the start; a colour the palette has already moves there.
+- Click a custom colour for colour 1. Right-click it (or press the menu key or Shift+F10) for **Use as colour 2**, **Move to start** and **Remove**.
+- Drag a custom colour to put it elsewhere. With the keyboard: Enter for colour 1, Shift+Enter for colour 2, Delete removes it, and Ctrl+arrow keys move it.
+- The ribbon shows the first 11 colours of the palette in use; the button after them shows all of it, with the palette's menu.
+- The **Colours** panel (in the side panel; View → Colours shows or hides it) shows Pigmento's colours, the palette in use and your recent colours, with Small, Medium or Large swatches.
+- The palette's **…** menu: **New**, **Rename**, **Duplicate** and **Delete** palettes; **Import palette** adds a `.json`, GIMP `.gpl` or Adobe `.ase` file as a new palette, and **Export palette** saves the palette in use as `.json`; **Use for the top rows** puts the palette in place of Pigmento's colours, and **Use Pigmento's palette** brings them back.
 
 ## Selections
 
@@ -469,6 +479,7 @@ These are the defaults; F1 always shows the current ones.
 | Zoom in, Zoom out, Fit | Ctrl+Plus, Ctrl+Minus, Ctrl+0 |
 | Brush size | [ and ] (or the mouse side buttons) |
 | Swap colours, Reset colours | X, D |
+| A custom colour: colour 1, colour 2, remove, move | Enter, Shift+Enter, Delete, Ctrl+arrow keys (with it focused) |
 | Settings | Ctrl+Alt+S |
 | Stop AI assistants, or let them go on | Ctrl+Shift+Q |
 | Animate tool | A |

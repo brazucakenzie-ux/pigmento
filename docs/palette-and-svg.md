@@ -2,11 +2,11 @@
 
 ## Palettes
 
-Edit colours → Import palette replaces the 24 colours in the Colours group with a palette file's colours. When a palette has more than 24, the last cell shows all of them. Use Pigmento's palette brings the original colours back. Up to 256 colours are kept; repeats are dropped and transparency is ignored.
+Import palette (in a palette's … menu, or Edit colours) adds a palette file's colours as a new palette of custom colours, named after the palette (or the file), and puts it in use. Use for the top rows puts a palette in place of Pigmento's 24 colours in the Colours group; when it has more than 24, the last cell shows all of them, and Use Pigmento's palette brings the original colours back. Up to 256 colours are kept; repeats are dropped and transparency is ignored.
 
 | File | Read | Written |
 |---|---|---|
-| Pigmento palette `.json` | yes | yes (Export palette: the palette, then your custom colours) |
+| Pigmento palette `.json` | yes | yes (Export palette: the palette of custom colours in use, with its name) |
 | a plain JSON list of `"#rrggbb"` strings | yes | no |
 | GIMP palette `.gpl` | yes: `R G B name` rows; `Name:` and `Columns:` lines and `#` comments are allowed | no |
 | Adobe Swatch Exchange `.ase` | yes: RGB, CMYK, Lab and grey swatches, in or outside groups | no |

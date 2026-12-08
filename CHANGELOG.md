@@ -2,6 +2,17 @@
 
 All notable changes to Pigmento. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.7.0] — 2026-12-08
+
+A bigger colour palette, with many more custom colours.
+
+### Colours
+- **Palettes of custom colours:** up to 256 colours each in up to 64 named palettes, the same for every picture. Your custom colours become the first, "My colours".
+- **The Colours panel** (in the side panel, View → Colours): Pigmento's colours, the palette in use and your recent colours, with Small, Medium or Large swatches. It shows in Simple mode too.
+- **+** adds colour 1; right-click a custom colour for Use as colour 2, Move to start and Remove; drag one to put it elsewhere; and Enter, Shift+Enter, Delete and Ctrl+arrow keys do the same from the keyboard.
+- The palette's **…** menu: New, Rename, Duplicate and Delete palettes, Import (as a new palette) and Export, and **Use for the top rows** in place of Pigmento's colours.
+- The ribbon's custom row shows the first 11 colours of the palette in use, with a button for all of it; an empty slot adds colour 1 at once.
+
 ## [1.6.0] — 2026-12-08
 
 Better retouching: the Retouch tools reworked, and two new ones, Sponge and Liquify.
