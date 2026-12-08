@@ -35,8 +35,8 @@ async function setParam(page: Page, name: string, value: number): Promise<void> 
 
 /** Primary red, secondary blue, snapping off; then open the Shapes tab. */
 async function setup(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click({ button: 'right' });
   await page.getByRole('tab', { name: 'View' }).click();
   await page.getByRole('button', { name: 'Snapping' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Snap', exact: true }).click();

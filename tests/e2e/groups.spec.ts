@@ -22,7 +22,7 @@ test('groups layers, collapses them and applies the group visibility and opacity
   await panel().getByRole('button', { name: 'New layer' }).click();
   await page.keyboard.press('r');
   await page.getByRole('radio', { name: 'Fill', exact: true }).click();
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click({ button: 'right' });
   await drag(page, [
     [0, 0],
     [200, 200],

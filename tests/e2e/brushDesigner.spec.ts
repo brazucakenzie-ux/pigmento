@@ -86,7 +86,7 @@ test('makes a brush from the selection, paints with its tip, and keeps it after 
 
   // One dab: a square, so its corner paints where a round tip wouldn't.
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await clickDoc(page, 600, 600);
   expect(await pixel(page, 600, 600)).toEqual(RED);
   expect(await pixel(page, 608, 608)).toEqual(RED);
@@ -107,7 +107,7 @@ test('makes a brush from the selection, paints with its tip, and keeps it after 
   await ready(h.page);
   await h.page.keyboard.press('b');
   await expect(h.page.locator('.brush-pick')).toContainText('Block');
-  await h.page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await h.page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await clickDoc(h.page, 300, 300);
   expect(await pixel(h.page, 308, 308)).toEqual(RED);
 });
@@ -157,7 +157,7 @@ test('designs a brush with a drawn tip, grain and pen dynamics, then edits, dupl
   expect(files[0].settings.dynamics.opacity).toMatchObject({ source: 'pressure', min: 0.2 });
 
   // It paints.
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await drag(page, [
     [200, 300],
     [500, 300],
@@ -313,7 +313,7 @@ test('exports My brushes as a pack and imports it into another profile', async (
 
   // The first one is ready to paint with.
   await expect(page.locator('.brush-pick')).toContainText('Disc');
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await drag(page, [
     [200, 300],
     [500, 300],

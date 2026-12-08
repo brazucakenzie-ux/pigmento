@@ -313,7 +313,7 @@ test('frame-by-frame: new and copied drawings, holding longer, and undo that sho
   expect(await page.evaluate(() => window.__pigmentoTest!.pixel(120, 120))).toEqual({ r: 255, g: 255, b: 255, a: 255 });
   await page.keyboard.press('p');
   await page.getByRole('tab', { name: 'Home' }).click();
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await drag(page, [
     [300, 300],
     [500, 300],

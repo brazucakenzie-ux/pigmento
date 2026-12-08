@@ -78,7 +78,7 @@ test('free-form selection lifts only the outlined pixels', async () => {
   const { page } = h;
   await page.keyboard.press('r');
   await page.getByRole('radio', { name: 'Fill', exact: true }).click();
-  await page.getByRole('button', { name: /Colour #000000/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #000000/ }).click({ button: 'right' });
   await drag(page, [
     [100, 100],
     [300, 300],
@@ -110,7 +110,7 @@ test('polygon closes on double-click and curve bends twice', async () => {
   const { page } = h;
   await page.keyboard.press('y');
   await page.getByRole('radio', { name: 'Fill', exact: true }).click();
-  await page.getByRole('button', { name: /Colour #2BB24C/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #2BB24C/ }).click({ button: 'right' });
   await drag(page, [
     [100, 100],
     [300, 100],
@@ -197,7 +197,7 @@ test('copies to and pastes from the Windows clipboard', async () => {
   await h.app.evaluate(({ clipboard }) => clipboard.clear());
   await page.keyboard.press('r');
   await page.getByRole('radio', { name: 'Fill', exact: true }).click();
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click({ button: 'right' });
   await drag(page, [
     [0, 0],
     [50, 50],

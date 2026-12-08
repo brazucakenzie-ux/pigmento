@@ -557,7 +557,7 @@ test('faces’ colours: a colour for the selected faces, back to the part’s, a
 test('painting: strokes land where the faces show, erase back to the colour, fill whole faces, stay on selected faces, and are saved', async () => {
   const { page, app } = h;
   // Colour 1 blue.
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   const id = await editBox(page);
   const ribbon = page.locator('.ribbon');
   const bar = page.locator('.optionsbar');
@@ -653,7 +653,7 @@ test('painting: strokes land where the faces show, erase back to the colour, fil
 
 test('the texture flat: the view splits, painting either half shows on both, the faces’ colours under the paint', async () => {
   const { page } = h;
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   const id = await editBox(page);
   const ribbon = page.locator('.ribbon');
   const bar = page.locator('.optionsbar');
@@ -735,7 +735,7 @@ test('the texture flat: the view splits, painting either half shows on both, the
 
 test('painting with an airbrush: held still, it keeps spraying, as on the picture', async () => {
   const { page } = h;
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   await editBox(page);
   const bar = page.locator('.optionsbar');
   await page.locator('.canvas-host').focus();

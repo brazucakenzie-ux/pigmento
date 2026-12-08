@@ -70,7 +70,7 @@ const steps = (page: Page) => page.locator('.history-list button').allTextConten
 test('a spaceship hull modelled from a box: bevelled, inset, extruded, mirrored, coloured, flown, saved and exported as a GIF', async () => {
   const { page, app } = h;
   // A box to start from (red), into its editor.
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.getByRole('tab', { name: 'Animate' }).click();
   await page.locator('.ribbon').getByRole('button', { name: 'Model…' }).click();
   const make = page.getByRole('dialog', { name: 'Make a model' });

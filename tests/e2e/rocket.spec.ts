@@ -103,7 +103,7 @@ test('a rocket along a path, facing its way, smoke from ignition thinning out, t
   const id = await page.evaluate(() => window.__pigmentoTest!.anim().selectedId!);
 
   // A curve with the Pen, as a shape (blue, so it's told apart from the smoke): up from the bottom left, over the top, down to the right.
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   await page.getByRole('tab', { name: 'Shapes' }).click();
   await page.getByRole('button', { name: 'Pen', exact: true }).click();
   await page.getByRole('radio', { name: 'Shape layer (stays editable)' }).click();

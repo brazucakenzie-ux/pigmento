@@ -119,14 +119,14 @@ const onBody = (side: 1 | -1, y: number, z: number): [number, number, number] =>
 test('a plane’s body painted: a 7 and a stripe on one side, the stripe on the other, seen turning in a GIF', async () => {
   const { page, app } = h;
   // A red box to start the model with, into its editor; then colour 1 black (colour 2 is white).
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.getByRole('tab', { name: 'Animate' }).click();
   await page.locator('.ribbon').getByRole('button', { name: 'Model…' }).click();
   const make = page.getByRole('dialog', { name: 'Make a model' });
   await make.getByRole('button', { name: 'Use colour 1' }).click();
   await make.getByRole('button', { name: 'Make' }).click();
   await page.getByRole('tab', { name: 'Home' }).click();
-  await page.getByRole('button', { name: /Colour #000000/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #000000/ }).click();
   await page.locator('.optionsbar').getByRole('button', { name: 'Edit model' }).click();
   await expect(page.getByRole('tab', { name: 'Model' })).toBeVisible();
   const ribbon = page.locator('.ribbon');

@@ -228,7 +228,7 @@ test('colour range previews live, cancels cleanly and applies as one step', asyn
     // A slightly different red: inside a 20% tolerance, outside 0%.
     t.fillLayer(id, { r: 208, g: 42, b: 64, a: 255 }, { x: 300, y: 100, w: 50, h: 50 });
   });
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
 
   await selectMenu(page, 'Colour range…');
   const dlg = page.getByRole('dialog', { name: 'Select colour range' });

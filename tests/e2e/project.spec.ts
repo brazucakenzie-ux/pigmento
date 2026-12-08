@@ -22,7 +22,7 @@ async function buildLayeredImage(): Promise<void> {
   const { page } = h;
   await page.keyboard.press('r');
   await page.getByRole('radio', { name: 'Fill', exact: true }).click();
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   await page.keyboard.press('x');
   await drag(page, [
     [0, 0],

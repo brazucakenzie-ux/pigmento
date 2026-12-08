@@ -15,7 +15,7 @@ const WHITE = { r: 255, g: 255, b: 255, a: 255 };
 
 /** Brush tool, red, 10 px, hard. */
 async function brush(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.keyboard.press('b');
   const size = page.getByRole('textbox', { name: 'Size' });
   await size.fill('10');
@@ -244,7 +244,7 @@ test('picks brushes from the library, with favourites, for the Brush and the Era
   h = await launchApp();
   const { page } = h;
   await ready(page);
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.keyboard.press('b');
   await expect(page.locator('.brush-pick')).toContainText('Round');
 

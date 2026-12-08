@@ -105,7 +105,7 @@ const deg = (d: number) => (d * Math.PI) / 180;
 test('a low-poly cone and a box as models: turning, along a path with a trail, saved and reopened, exported as a GIF checked frame by frame', async () => {
   const { page, app } = h;
   // A red six-sided cone, and a clay box with ink round it.
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   const cone = await makeModel(page, 'Cone', { Sides: '6', Height: '180', Width: '140', Depth: '140' }, false, true);
   const box = await makeModel(page, 'Box', { Width: '150', Height: '110', Depth: '90' }, true);
   expect((await page.evaluate(() => window.__pigmentoTest!.anim())).pieces.map((p) => p.model)).toEqual([true, true]);
@@ -122,7 +122,7 @@ test('a low-poly cone and a box as models: turning, along a path with a trail, s
 
   // A curve with the Pen, as a shape: in from the bottom left, up, and down to the bottom right.
   await page.getByRole('tab', { name: 'Home' }).click();
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   await page.getByRole('tab', { name: 'Shapes' }).click();
   await page.getByRole('button', { name: 'Pen', exact: true }).click();
   await page.getByRole('radio', { name: 'Shape layer (stays editable)' }).click();

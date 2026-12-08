@@ -41,7 +41,7 @@ test('adds, renames, hides, reorders, merges and deletes layers', async () => {
   // Paint red on Layer 2, then hide it: the canvas shows white paper again.
   await page.keyboard.press('r');
   await page.getByRole('radio', { name: 'Fill', exact: true }).click();
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click({ button: 'right' });
   await drag(page, [
     [0, 0],
     [300, 300],

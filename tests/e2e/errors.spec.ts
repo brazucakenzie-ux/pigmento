@@ -43,7 +43,7 @@ test('if the interface breaks, it says so, logs it, and reloads with the work of
   h = await launchApp();
   const { page } = h;
   await ready(page);
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.keyboard.press('b');
   await drag(page, [
     [100, 100],
@@ -75,7 +75,7 @@ test('if the window’s page crashes, it offers to reload, and the work comes ba
   h = await launchApp();
   const { page, app } = h;
   await ready(page);
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.keyboard.press('b');
   await drag(page, [
     [100, 300],

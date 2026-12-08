@@ -82,7 +82,7 @@ test('with Paint on piece on, the drawing commands act on the piece and painting
   await page.evaluate(() => window.__pigmentoTest!.selectRect(500, 300, 200, 200));
   expect(await page.evaluate(() => window.__pigmentoTest!.animateSelection(false))).toBe(true);
   // Paint on piece, then a copy of its drawing from frame 4.
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   await page.locator('.canvas-host').focus();
   await page.keyboard.press('b');
   await page.getByRole('checkbox', { name: 'Paint on piece' }).check();

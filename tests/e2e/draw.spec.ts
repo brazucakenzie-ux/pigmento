@@ -45,7 +45,7 @@ test('right-click paints with the secondary colour, X swaps colours', async () =
   await page.keyboard.press('b');
   expect(await tool()).toBe('brush');
   // Pick red as primary from the palette.
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await drag(page, [
     [100, 200],
     [300, 200],
@@ -79,7 +79,7 @@ test('fills a region and erases to the paper', async () => {
   expect(await pixel(page, 51, 120)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
 
   await page.keyboard.press('f');
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   await clickDoc(page, 150, 120);
   await expect.poll(async () => (await pixel(page, 150, 120)).b).toBeGreaterThan(200);
   expect(await pixel(page, 400, 400)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
@@ -126,7 +126,7 @@ test('selects, moves and deletes a region', async () => {
   await page.getByRole('combobox').count();
   // Filled black square via the options bar style.
   await page.getByRole('radio', { name: 'Fill', exact: true }).click();
-  await page.getByRole('button', { name: /Colour #000000/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #000000/ }).click({ button: 'right' });
   await drag(page, [
     [20, 20],
     [60, 60],
