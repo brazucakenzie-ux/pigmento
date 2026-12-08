@@ -937,3 +937,25 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
   - **Installers:** `npm run dist` built `Pigmento-Setup-1.6.0.exe`, the portable exe and the checksums, unsigned. The packaged app (dist/win-unpacked), with a temporary profile, reports 1.6.0, packaged, draws on the GPU, keeps the renderer locked down, has every retouch tool in the Retouch menu, smudges and liquifies (each one undo step) and logs no errors.
   - **Release:** tagged `v1.6.0` on 8e26773 (the Stop 10C merge) without asking first, as the user allowed. The release build on GitHub (run 48017599496) passed lint, type-check and unit tests and built the installers unsigned, as chosen; their SHA-256 sums match the checksum file. The release (the three files and the 1.6.0 notes) was published on 2026-12-08, and the installer downloaded from it matches its checksum.
   - **This PC:** updated to 1.6.0 on 2026-12-08. No Pigmento window was open; the windowless `Pigmento.exe --mcp` helper was stopped, as the user allows. The settings folder was backed up first (to `%LOCALAPPDATA%Pigmento-settings-backup-2026-12-08`), the released installer ran silently (`/S`), Windows lists 1.6.0, and a test launch with a temporary profile opened its window and closed cleanly.
+
+### Side step: a bigger colour palette, release 1.7.0 (requested after 1.6.0)
+The user asked for a bigger colour palette that fits more custom colours.
+
+What's there now (1.6.0): the Colours group in the Home tab has room for three rows of 19 px swatches: Pigmento's 24 colours (or an imported palette's, the rest in a popover past 24) and one row of 12 custom colours. Custom colours are added only from Edit colours ("Add to custom colours", newest first), at most 12, and can't be removed or put in another order.
+
+Decisions (agreed with the user on 2026-12-08; the details marked proposed are to agree when it starts):
+- **Where** (agreed: "Both"): a new **Colours** panel in the side panel, beside Navigator, Layers and History, with bigger swatches, the whole palette and the custom colours, as wide as the panel is; and more custom colours in the ribbon, the rest in a popover.
+- **How many** (agreed: "Up to 256"): each palette of custom colours holds up to 256; the panel scrolls.
+- **Custom colours** (agreed: all four): a **+** button adds colour 1; drag a swatch to put it elsewhere; remove a colour; and **several named palettes** to switch between, each imported and exported on its own.
+- **Size** (agreed: "One small release"): version 1.7.0, built, released and installed as one step, like 1.5.1.
+- **Palettes** (proposed): named palettes of custom colours live in Pigmento's settings, for every picture ("My colours" at first, holding today's custom colours). The panel's palette menu has New, Rename, Duplicate, Delete, Import (JSON, GIMP .gpl, Adobe .ase, as a new palette named after the file) and Export. The top rows keep Pigmento's 24 colours, or the palette chosen with **Use for the top rows** (as Import palette does today), and Use Pigmento's palette.
+- **Using a swatch** (proposed): click for colour 1, as now. Right-click a custom colour for a menu: **Colour 2**, **Remove**, **Move to start**; right-clicking Pigmento's colours keeps setting colour 2 straight away, as in Paint. A focused swatch: Enter sets colour 1, Shift+Enter colour 2, Delete removes it, Ctrl+arrow keys move it; drag to move it with the mouse.
+- **The ribbon** (proposed): the custom row shows the first 11 colours of the palette in use and a button for all of them in a popover, with **+** and the palette menu. An empty custom slot adds colour 1 at once (it opened Edit colours), and Edit colours' "Add to custom colours" adds to the palette in use.
+- **The panel** (proposed): swatch size Small, Medium or Large (20, 28 or 36 px); the top rows' colours above the custom ones; recent colours below them. It shows in Simple mode too, and View → Panels shows or hides it like the others.
+- **Left out of 1.7.0** (proposed): palettes saved inside a project, sorting or naming single colours, and AI assistants changing palettes.
+
+- [ ] P.1 Named palettes in the settings: up to 256 colours each, today's custom colours moved into "My colours"; add, remove, move, rename, new, duplicate, delete; import as a new palette and export (+ unit tests: moving old settings, the limits, each change, import and export round trip)
+- [ ] P.2 The Colours panel: the top rows, the palette in use and recent colours at the chosen size; the palette menu; + adds colour 1; click, right-click menu, drag and keys as above (+ e2e; axe in light, dark and high contrast)
+- [ ] P.3 The ribbon: the custom row from the palette in use, the popover with all of them and +, empty slots adding colour 1, Edit colours adding to the palette in use (+ e2e)
+- [ ] P.4 User guide (Colours) and its keys, CHANGELOG 1.7.0, version 1.7.0; `npm run check` green; installer rebuilt and smoke-tested
+- [ ] P.5 Tag `v1.7.0` and publish the release; install it on this PC
