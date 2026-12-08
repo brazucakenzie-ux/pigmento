@@ -473,6 +473,99 @@
   transform: none;
 }
 
+/* The ribbon's custom row: the palette in use's first colours, empty slots, and all of it. */
+.palette-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.palette-block .palette {
+  margin-top: 2px;
+}
+.palette-custom {
+  display: flex;
+  gap: 3px;
+}
+.palette-custom-grid {
+  display: flex;
+  gap: 3px;
+}
+.swatch.empty {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+.custom-popover {
+  width: 300px;
+  --swatch-size: 24px;
+}
+/* Only while open: a closed popover stays hidden (the browser's own rule). */
+.custom-popover:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.custom-all {
+  max-height: 260px;
+  overflow: auto;
+}
+
+/* ---------- Colours panel ---------- */
+.colors-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 2px 0;
+}
+.colors-panel-label {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.colors-panel-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.palette-bar {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.palette-bar .select {
+  flex: 1;
+  min-width: 0;
+}
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--swatch-size, 28px));
+  gap: 4px;
+}
+.swatch-grid .swatch {
+  width: var(--swatch-size, 28px);
+  height: var(--swatch-size, 28px);
+  touch-action: none;
+}
+/* Dragging a custom colour: it fades where it was, and a bar shows where it'll go. */
+.swatch.lifted {
+  opacity: 0.4;
+}
+.swatch.drop-before {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), -3px 0 0 var(--accent-fg);
+}
+.swatch.drop-after {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 3px 0 0 var(--accent-fg);
+}
+.dragging .swatch:hover {
+  transform: none;
+}
+@media (forced-colors: active) {
+  .swatch.drop-before,
+  .swatch.drop-after {
+    outline: 2px solid Highlight;
+  }
+}
+
 /* ---------- Options bar ---------- */
 .optionsbar {
   display: flex;
@@ -1915,6 +2008,11 @@ kbd {
 .panel-section-history.grow {
   flex: 1 1 0;
   min-height: 110px;
+}
+/* Room for the top rows, the palette bar and a row of custom colours; more scrolls. */
+.panel-section-colors.grow {
+  flex: 1 1 0;
+  min-height: 190px;
 }
 .sidepanel {
   overflow-y: auto;

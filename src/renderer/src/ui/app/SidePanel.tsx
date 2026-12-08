@@ -5,6 +5,7 @@ import { AssistantActivity } from './AssistantsUi';
 import { Icon } from '../icons/Icon';
 import { engine } from '../state/engine';
 import { updateSettings, useUi } from '../state/store';
+import { ColorsPanel } from './ColorsPanel';
 import { LayersPanel } from './LayersPanel';
 import { PartsPanel } from './ModelEditorUi';
 
@@ -145,11 +146,13 @@ export function SidePanel() {
   const showHistory = panels.visible.history !== false;
   // While editing a model, its parts stand in for the picture's navigator and layers.
   const showNav = panels.visible.navigator !== false && !editing;
+  // The Colours panel shows in Simple mode too.
+  const showColors = panels.visible.colors !== false && !editing;
   // Simple mode has no Layers panel (the picture keeps its layers).
   const showLayers = panels.visible.layers !== false && !simple && !editing;
   // Assistant activity: while assistants are connected or stopped, or once they've done something.
   const showAssistants = assistantsSeen;
-  if (!showHistory && !showNav && !showLayers && !showAssistants && !editing) return null;
+  if (!showHistory && !showNav && !showColors && !showLayers && !showAssistants && !editing) return null;
 
   const onResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     const startX = e.clientX;
@@ -211,6 +214,11 @@ export function SidePanel() {
       {showNav ? (
         <Section id="navigator" title={t('panel.navigator')} icon="navigator">
           <Navigator />
+        </Section>
+      ) : null}
+      {showColors ? (
+        <Section id="colors" title={t('panel.colors')} icon="palette" grow>
+          <ColorsPanel />
         </Section>
       ) : null}
       {showLayers ? (

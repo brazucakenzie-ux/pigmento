@@ -145,7 +145,7 @@ const viewToggle = (id: string, labelKey: I18nKey, key: ViewToggle, icon?: strin
   checked: (s) => s.settings.view[key],
 });
 
-function togglePanel(id: 'history' | 'navigator' | 'layers'): void {
+function togglePanel(id: 'history' | 'navigator' | 'layers' | 'colors'): void {
   const p = useUi.getState().settings.panels;
   const visible = { ...p.visible, [id]: !(p.visible[id] ?? true) };
   updateSettings({ panels: { ...p, open: true, visible } });
@@ -443,6 +443,7 @@ const base: Action[] = [
   { id: 'layersPanel', labelKey: 'action.layersPanel', icon: 'layers', group: 'view', run: () => togglePanel('layers'), checked: (s) => s.settings.panels.open && s.settings.panels.visible.layers !== false },
   { id: 'historyPanel', labelKey: 'action.historyPanel', icon: 'history', group: 'view', run: () => togglePanel('history'), checked: (s) => s.settings.panels.open && s.settings.panels.visible.history !== false },
   { id: 'navigatorPanel', labelKey: 'action.navigatorPanel', icon: 'navigator', group: 'view', run: () => togglePanel('navigator'), checked: (s) => s.settings.panels.open && s.settings.panels.visible.navigator !== false },
+  { id: 'colorsPanel', labelKey: 'action.colorsPanel', icon: 'palette', group: 'view', run: () => togglePanel('colors'), checked: (s) => s.settings.panels.open && s.settings.panels.visible.colors !== false },
   { id: 'themeSystem', labelKey: 'action.themeSystem', icon: 'system', group: 'view', run: () => setThemeMode('system'), checked: (s) => s.settings.themeMode === 'system' },
   { id: 'themeLight', labelKey: 'action.themeLight', icon: 'sun', group: 'view', run: () => setThemeMode('light'), checked: (s) => s.settings.themeMode === 'light' },
   { id: 'themeDark', labelKey: 'action.themeDark', icon: 'moon', group: 'view', run: () => setThemeMode('dark'), checked: (s) => s.settings.themeMode === 'dark' },

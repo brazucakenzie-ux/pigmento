@@ -23,6 +23,7 @@ import { loadCustomBrushes } from '../services/brushes';
 import { BrushDesignerDialog, DeleteBrushDialog, StrokeOutlineDialog } from '../dialogs/BrushDesigner';
 import { loadSavedPatterns } from '../services/patterns';
 import { ColorRangeDialog, LoadSelectionDialog, ModifySelectionDialog, SaveSelectionDialog } from '../dialogs/SelectionDialogs';
+import { DeletePaletteDialog, PaletteNameDialog } from '../dialogs/PaletteDialogs';
 import { confirmDiscard, openPath } from '../services/files';
 import { bindEngine, engine } from '../state/engine';
 import { showToast, updateSettings, useUi } from '../state/store';
@@ -152,6 +153,10 @@ function DialogHost() {
       return <ColorRangeDialog />;
     case 'saveSelection':
       return <SaveSelectionDialog />;
+    case 'paletteName':
+      return <PaletteNameDialog mode={d.mode} index={d.index} />;
+    case 'deletePalette':
+      return <DeletePaletteDialog index={d.index} />;
     case 'loadSelection':
       return <LoadSelectionDialog />;
     case 'gradient':

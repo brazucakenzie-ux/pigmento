@@ -564,11 +564,10 @@ function ViewTab() {
           <ActionButton id="historyPanel" variant="small" />
           <ActionButton id="navigatorPanel" variant="small" />
         </div>
-        {simple ? null : (
-          <div className="rb-stack">
-            <ActionButton id="timeline" variant="small" />
-          </div>
-        )}
+        <div className="rb-stack">
+          <ActionButton id="colorsPanel" variant="small" />
+          {simple ? null : <ActionButton id="timeline" variant="small" />}
+        </div>
       </RibbonGroup>
       <RibbonGroup label={t('group.window')}>
         <div className="rb-stack">

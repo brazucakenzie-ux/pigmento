@@ -19,8 +19,8 @@ const hist = (page: Page) => page.evaluate(() => window.__pigmentoTest!.history(
 
 /** Primary red, secondary blue (from the palette). */
 async function pickColours(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click({ button: 'right' });
 }
 
 test('places a live gradient, adjusts it, and applies it as one step', async () => {

@@ -20,7 +20,7 @@ test('capture UI states', async () => {
     await page.getByRole('tab', { name: 'Home' }).click();
 
     await page.keyboard.press('b');
-    await page.getByRole('button', { name: /Colour #4B4BE0/ }).click();
+    await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #4B4BE0/ }).click();
     await drag(page, [
       [200, 300],
       [300, 250],
@@ -29,7 +29,7 @@ test('capture UI states', async () => {
     ]);
     await page.keyboard.press('o');
     await page.getByRole('radio', { name: 'Outline and fill' }).click();
-    await page.getByRole('button', { name: /Colour #FFC914/ }).click({ button: 'right' });
+    await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #FFC914/ }).click({ button: 'right' });
     await drag(page, [
       [700, 150],
       [950, 400],
@@ -251,8 +251,8 @@ test('capture shape library', async () => {
     await page.getByRole('tab', { name: 'Shapes' }).click();
     const gallery = page.getByRole('listbox', { name: 'Shape gallery' });
     const names = ['5-point star', 'Heart', 'Right arrow', 'Speech bubble', 'Decision', 'Gear', 'Ribbon banner', 'Left brace', 'Flower', 'Cloud', 'Lightning bolt', 'Cube'];
-    await page.getByRole('button', { name: /Colour #4B4BE0/ }).click();
-    await page.getByRole('button', { name: /Colour #FFC914/ }).click({ button: 'right' });
+    await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #4B4BE0/ }).click();
+    await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #FFC914/ }).click({ button: 'right' });
     for (let i = 0; i < names.length; i++) {
       await gallery.getByRole('option', { name: names[i], exact: true }).click();
       if (i === 0) await page.getByRole('radio', { name: 'Outline and fill' }).click();
@@ -306,8 +306,8 @@ test('capture shape styles', async () => {
     await page.getByRole('tab', { name: 'View' }).click();
     await page.getByRole('button', { name: 'Light' }).click();
     await page.getByRole('tab', { name: 'Home' }).click();
-    await page.getByRole('button', { name: /Colour #4B4BE0/ }).click();
-    await page.getByRole('button', { name: /Colour #FFC914/ }).click({ button: 'right' });
+    await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #4B4BE0/ }).click();
+    await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #FFC914/ }).click({ button: 'right' });
     await page.keyboard.press('r');
     await page.getByRole('radio', { name: 'Outline and fill' }).click();
     await popover('Fill').click();
@@ -420,7 +420,7 @@ test('capture palettes', async () => {
     await page.waitForTimeout(300);
     await shot('palette-dialog');
     await page.getByRole('dialog', { name: 'Edit colours' }).getByRole('button', { name: 'Cancel' }).click();
-    await page.getByRole('button', { name: 'All 40 palette colours' }).click();
+    await page.getByRole('button', { name: 'All 40 custom colours' }).click();
     await page.waitForTimeout(200);
     await shot('palette-more');
     console.warn('errors:', JSON.stringify(h.errors));
@@ -441,7 +441,7 @@ test('capture brushes', async () => {
     await page.getByRole('tab', { name: 'View' }).click();
     await page.getByRole('button', { name: 'Light' }).click();
     await page.getByRole('tab', { name: 'Home' }).click();
-    await page.getByRole('button', { name: /Colour #4B4BE0/ }).click();
+    await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #4B4BE0/ }).click();
     await page.keyboard.press('b');
     await page.locator('.opt-pop-btn', { hasText: 'Symmetry' }).click();
     await page.getByRole('dialog', { name: 'Symmetry' }).getByRole('radio', { name: 'Radial' }).click();

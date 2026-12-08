@@ -68,7 +68,7 @@ const editor = (page: Page) => page.evaluate(() => window.__pigmentoTest!.modelE
 test('a low-poly plane built from parts, its propeller spinning, flown along a path, saved, reopened and exported as a GIF', async () => {
   const { page, app } = h;
   // Red, and a flight path drawn with the Pen on a shape layer.
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.getByRole('tab', { name: 'Shapes' }).click();
   await page.getByRole('button', { name: 'Pen', exact: true }).click();
   await page.getByRole('radio', { name: 'Shape layer (stays editable)' }).click();

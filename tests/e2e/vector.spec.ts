@@ -20,8 +20,8 @@ const layerCount = (page: Page) => page.evaluate(() => window.__pigmentoTest!.la
 
 /** Primary red, secondary blue; turn snapping off so drags land exactly. */
 async function setup(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click({ button: 'right' });
   await page.getByRole('tab', { name: 'View' }).click();
   await page.getByRole('button', { name: 'Snapping' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Snap', exact: true }).click();
@@ -148,7 +148,7 @@ test('recolours, resizes and edits shapes; keeps them in projects; rasterises', 
   await clickDoc(page, 200, 150);
 
   // Palette: left click recolours the outline, right click the fill.
-  await page.getByRole('button', { name: /Colour #FFC914/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #FFC914/ }).click({ button: 'right' });
   const yellow = (await objects(page))![0].fill!;
   expect(yellow).toMatchObject({ r: 0xff, g: 0xc9, b: 0x14 });
   expect((await objects(page))![0].outline).toEqual(RED);

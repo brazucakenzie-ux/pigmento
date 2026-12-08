@@ -87,7 +87,7 @@ test('turns the view (not the picture) and shows a reference image that is never
   expect(await page.evaluate(() => window.__pigmentoTest!.viewRotation())).toBe(90);
   await expect(ribbon.getByRole('button', { name: 'Upright' })).toBeEnabled();
   await page.getByRole('tab', { name: 'Home' }).click();
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.keyboard.press('b');
   const size = page.locator('.optionsbar').getByRole('textbox', { name: 'Size' });
   await size.fill('10');

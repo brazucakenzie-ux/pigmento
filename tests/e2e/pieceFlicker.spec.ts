@@ -53,7 +53,7 @@ function check(f: number, [on, off, corner, outside]: Rgb[], where: string): voi
 test('a red square, then the same square with a blue line across it, cycling for the whole animation without moving', async () => {
   const { page, app } = h;
   // Blue for the line to come.
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   // A flat red square, lifted with Animate selection: its first drawing.
   const layer = await page.evaluate(() => window.__pigmentoTest!.layers().activeId);
   await page.evaluate(([id, c]) => window.__pigmentoTest!.fillLayer(id, c, { x: 500, y: 300, w: 200, h: 200 }), [layer, RED] as const);

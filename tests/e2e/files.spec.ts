@@ -23,7 +23,7 @@ async function drawRedLine(h: AppHandle): Promise<void> {
   await h.page.keyboard.press('p');
   // 4 px wide so the sampled row is covered whatever sub-pixel offset the view has.
   await h.page.getByRole('group', { name: 'Size' }).getByRole('button', { name: '4' }).click();
-  await h.page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await h.page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await drag(h.page, [
     [10, 10],
     [110, 10],
@@ -73,7 +73,7 @@ for (const format of ['jpg', 'bmp', 'gif', 'webp'] as const) {
       await h.page.keyboard.press('r');
       await h.page.getByRole('radio', { name: 'Fill', exact: true }).click();
       // Fill uses the secondary colour: pick blue as primary, then swap with X.
-      await h.page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+      await h.page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
       await h.page.keyboard.press('x');
       await drag(h.page, [
         [0, 0],

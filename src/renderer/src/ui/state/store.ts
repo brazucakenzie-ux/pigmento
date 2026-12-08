@@ -31,6 +31,8 @@ export type DialogState =
   | { kind: 'drawOn'; mode: 'drawOn' | 'eraseBehind' }
   | { kind: 'properties' }
   | { kind: 'editColors'; target: 'primary' | 'secondary' }
+  | { kind: 'paletteName'; mode: 'new' | 'rename' | 'duplicate'; index: number }
+  | { kind: 'deletePalette'; index: number }
   | { kind: 'quality'; format: ImageFormat; transparent: boolean; layers: boolean; selections: boolean; resolve: (q: number | null) => void }
   | { kind: 'recover'; items: AutosaveEntry[] }
   | { kind: 'export' }

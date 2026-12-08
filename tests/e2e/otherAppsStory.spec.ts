@@ -59,14 +59,14 @@ test('a Blender house comes in, a Pigmento plane goes out (valid glTF, and OBJ),
   ]);
 
   // 2. A plane, built and painted in the model editor: a body spun from the side, a wing from above (mirrored), a stripe.
-  await page.getByRole('button', { name: /Colour #D7263D/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #D7263D/ }).click();
   await page.getByRole('tab', { name: 'Animate' }).click();
   await page.locator('.ribbon').getByRole('button', { name: 'Model…' }).click();
   const make = page.getByRole('dialog', { name: 'Make a model' });
   await make.getByRole('button', { name: 'Use colour 1' }).click();
   await make.getByRole('button', { name: 'Make' }).click();
   await page.getByRole('tab', { name: 'Home' }).click();
-  await page.getByRole('button', { name: /Colour #FFFFFF/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #FFFFFF/ }).click();
   await page.locator('.optionsbar').getByRole('button', { name: 'Edit model' }).click();
   const ribbon = page.locator('.ribbon');
   const bar = page.locator('.optionsbar');

@@ -89,18 +89,18 @@ test('selections scale with handles and honour transparent selection', async () 
   // Black 20×20 square on white.
   await page.keyboard.press('r');
   await page.getByRole('radio', { name: 'Fill', exact: true }).click();
-  await page.getByRole('button', { name: /Colour #000000/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #000000/ }).click({ button: 'right' });
   await drag(page, [
     [100, 100],
     [120, 120],
   ]);
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: /Colour #FFFFFF/ }).click({ button: 'right' });
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #FFFFFF/ }).click({ button: 'right' });
 
   // Blue bar the selection will be dropped onto.
   await page.keyboard.press('p');
   await page.getByRole('group', { name: 'Size' }).getByRole('button', { name: '4' }).click();
-  await page.getByRole('button', { name: /Colour #1E88E5/ }).click();
+  await page.getByRole('group', { name: 'Palette', exact: true }).getByRole('button', { name: /Colour #1E88E5/ }).click();
   await drag(page, [
     [380, 330],
     [520, 330],
