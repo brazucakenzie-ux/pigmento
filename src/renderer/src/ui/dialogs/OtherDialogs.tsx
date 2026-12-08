@@ -12,7 +12,8 @@ import { engine } from '../state/engine';
 import { closeDialog, updateSettings, useUi, type DialogState } from '../state/store';
 import { rememberQuality } from '../services/files';
 import { discardAutosave, restoreAutosave } from '../services/autosave';
-import { exportPaletteFile, importPaletteFile, resetPalette } from '../services/palette';
+import { addCustomColor, exportPaletteFile, importPaletteFile, resetPalette } from '../services/palette';
+import { inUse } from '../services/paletteOps';
 
 function addRecent(c: RGBA): void {
   const colors = useUi.getState().settings.colors;
@@ -37,10 +38,7 @@ export function EditColorsDialog({ target: initial }: { target: 'primary' | 'sec
     if (!colorEquals(value, current)) addRecent(value);
     closeDialog();
   };
-  const addCustom = () => {
-    const hex = toHex8(value);
-    updateSettings({ colors: { ...saved, custom: [hex, ...saved.custom.filter((c) => c !== hex)].slice(0, 12) } });
-  };
+  const addCustom = () => addCustomColor(value);
   const chips = (list: string[], label: I18nKey) =>
     list.length === 0 ? null : (
       <div>
@@ -95,7 +93,7 @@ export function EditColorsDialog({ target: initial }: { target: 'primary' | 'sec
         </div>
       </div>
       {chips(saved.recent, 'colors.recent')}
-      {chips(saved.custom, 'colors.custom')}
+      {chips(inUse(saved).colors, 'colors.custom')}
       <div className="palette-actions">
         <button type="button" className="btn small" onClick={addCustom}>
           {t('colors.addCustom')}

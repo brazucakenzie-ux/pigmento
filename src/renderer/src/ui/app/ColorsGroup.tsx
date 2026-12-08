@@ -8,6 +8,7 @@ import { openDialog, useUi } from '../state/store';
 import { useCallback, useRef, useState } from 'react';
 import { Popover } from '../components/Popover';
 import { PALETTE } from './paletteDefaults';
+import { inUse } from '../services/paletteOps';
 
 export { PALETTE } from './paletteDefaults';
 
@@ -42,7 +43,7 @@ function Swatch({ color, hex }: { color: RGBA; hex: string }) {
 
 export function ColorsGroup() {
   const colors = useUi((s) => s.colors);
-  const custom = useUi((s) => s.settings.colors.custom);
+  const custom = useUi((s) => inUse(s.settings.colors).colors);
   const swap = action('swapColors');
   const swapKey = useShortcut('swapColors');
   const slots = Array.from({ length: CUSTOM_SLOTS }, (_, i) => custom[i] ?? null);

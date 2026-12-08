@@ -12,6 +12,14 @@ export type ThemeMode = z.infer<typeof ThemeMode>;
 
 const hex6 = z.string().regex(/^#[0-9a-f]{6}$/i);
 
+/** Colours a palette of custom colours holds, and how many such palettes there can be. */
+export const MAX_PALETTE_COLORS = 256;
+export const MAX_PALETTES = 64;
+
+/** A palette of custom colours: its name ('' for the first, shown as "My colours") and its colours (#rrggbbaa). */
+export const CustomPaletteSchema = z.object({ name: z.string().max(60), colors: z.array(hex).max(MAX_PALETTE_COLORS) });
+export type CustomPalette = z.infer<typeof CustomPaletteSchema>;
+
 /** A key combination as stored: optional Ctrl, Alt, Shift, then one key ("Ctrl+Shift+S", "F1", "Mouse5"). */
 export const SHORTCUT_COMBO = /^(Ctrl\+)?(Alt\+)?(Shift\+)?(\[|\]|[A-Za-z0-9]{1,12})$/;
 
@@ -80,11 +88,13 @@ export const SettingsSchema = z.object({
       primary: hex.default('#000000ff'),
       secondary: hex.default('#ffffffff'),
       recent: z.array(hex).max(16).default([]),
-      custom: z.array(hex).max(24).default([]),
-      /** An imported palette (replaces Pigmento's 24 colours); missing = Pigmento's. */
+      /** Named palettes of custom colours; `active` is the one in use (the ribbon's custom row, Add to custom colours). */
+      palettes: z.array(CustomPaletteSchema).min(1).max(MAX_PALETTES).default([{ name: '', colors: [] }]),
+      active: z.number().int().min(0).default(0),
+      /** The top rows' colours, when a palette replaces Pigmento's 24; missing = Pigmento's. */
       palette: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).min(1).max(256).optional(),
     })
-    .default({ primary: '#000000ff', secondary: '#ffffffff', recent: [], custom: [] }),
+    .default({ primary: '#000000ff', secondary: '#ffffffff', recent: [], palettes: [{ name: '', colors: [] }], active: 0 }),
   tools: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   /** Brush library: starred brushes, in the order they were starred. */
   brushes: z
@@ -198,9 +208,16 @@ const LEGACY_THEME: Record<string, { theme: ThemeFamilyId; themeMode: ThemeMode 
 
 function migrate(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null) return raw;
-  const r = raw as Record<string, unknown>;
+  let r = raw as Record<string, unknown>;
   const legacy = typeof r.theme === 'string' && !('themeMode' in r) ? LEGACY_THEME[r.theme] : undefined;
-  return legacy ? { ...r, ...legacy } : r;
+  if (legacy) r = { ...r, ...legacy };
+  // Before 1.7.0, up to 12 custom colours of one kind: now the first palette of custom colours.
+  const colors = r.colors;
+  if (typeof colors === 'object' && colors !== null && !('palettes' in colors) && Array.isArray((colors as Record<string, unknown>).custom)) {
+    const { custom, ...rest } = colors as Record<string, unknown>;
+    r = { ...r, colors: { ...rest, palettes: [{ name: '', colors: custom }], active: 0 } };
+  }
+  return r;
 }
 
 /** Parse untrusted settings JSON, falling back to defaults section-by-section. */
