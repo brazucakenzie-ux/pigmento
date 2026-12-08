@@ -23,6 +23,12 @@
   "saturate-120",
   "desaturate-12",
   "desaturate-40",
-  "desaturate-120"
+  "desaturate-120",
+  "liquify-push-12",
+  "liquify-push-40",
+  "liquify-push-120",
+  "liquify-twirl-12",
+  "liquify-twirl-40",
+  "liquify-twirl-120"
  ]
 }
