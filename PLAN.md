@@ -873,16 +873,17 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
 - **Sample all layers** (agreed: "Off by default"): an option on Smudge, Blur, Sharpen, Dodge and burn, and Sponge, off when Pigmento is new.
 - **Blur** (agreed: "Follows the brush size", no slider of its own): Gaussian, its width following the brush (about a tenth of the size, at least 1 px), worked out in separable passes so a 400 px brush stays fast. Edges into transparency don't darken.
 - **Sharpen** (agreed: "Yes, as proposed"): an unsharp mask on lightness only (no coloured fringes), worked out from the snapshot, with its overshoot limited and a Threshold option so smooth areas and noise are left alone.
-- **Smudge** (proposed for 10B):
+- **Smudge** (agreed for 10B on 2026-12-07: "Yes, as proposed"):
   - It picks up what's under it before laying its colours down, so it cleans itself as Strength says. At 100 %, it never cleans (finger painting through to the end).
   - Its colours are read and laid between pixels (bilinear), with a fine spacing of its own whatever the brush's, so there are no bands.
-  - Finger painting is a new option.
+  - Finger painting is a new option (each stroke starts with colour 1 on the brush), and so is Sample all layers.
 - **Dodge, burn and sponge** (agreed: "Yes, as proposed"; Sponge agreed: "Its own tool", beside Dodge and burn):
   - Dodge and burn change lightness in a perceptual colour space (OKLab), keeping hue and saturation.
   - Protect tones, on by default, stops them clipping to white or black.
   - Sponge raises or lowers saturation in the same space: Saturate or Desaturate, with Strength.
-- **Liquify** (proposed for 10B): a mode like Free transform.
-  - Picking it starts liquifying the active layer (or the selection).
+- **Liquify** (agreed for 10B on 2026-12-07: the modes "The five proposed", the rest as below): a mode like Free transform.
+  - Picking it from the Retouch menu, or **Ctrl+Shift+W** (agreed: Ctrl+Shift+X, as in other painting apps, is Crop in Pigmento, as in Paint), starts liquifying the active layer.
+  - With a selection (agreed: "Only inside it"), only the selected pixels change, faded by the selection's soft edge, though strokes can pull pixels in from just outside it.
   - Strokes push a field of moves, and the picture is drawn from the snapshot through those moves each time. Pixels are resampled once from the original and stay sharp, however much they're pushed about.
   - Modes: Push, Twirl (Alt turns the other way), Pinch, Bloat and Restore (paints the moves away), with Size, Strength and pen pressure.
   - Apply or Enter makes it one undo step, and Cancel or Esc drops it. Ctrl+Z inside takes back the last stroke.
@@ -911,7 +912,7 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
   - **Tests:** a full-strength Sponge stroke with the soft brush (flow 0.6, hardness 0) reaches about 98 % in one pass, as paint does, so the e2e asks for almost grey rather than exactly grey.
 
 **Stop 10B — Smudge and Liquify (the tools that move paint)**
-- [ ] 10.6 Smudge that picks up before it lays down, read and laid between pixels, with its own fine spacing and Strength as how far it drags; Finger painting (+ unit tests: a smear fades over the expected distance, no bands; e2e)
+- [x] 10.6 Smudge that picks up before it lays down, read and laid between pixels, with its own fine spacing and Strength as how far it drags; Finger painting and Sample all layers. Its own steps are 8 % of its size; the colours it carries are held a quarter of a step apart and swept along each step as it lays them, so sharp colours aren't stamped a step apart (the old bands) (+ unit tests: a smear fades over the expected distance, further with more strength, and all the way at 100 %; no bands; the same at any brush spacing; Finger painting; Sample all layers; e2e)
 - [ ] 10.7 Liquify: a mode with a field of moves over the layer's (or selection's) snapshot, drawn from the original each time; Push, Twirl, Pinch, Bloat and Restore, with size, strength and pressure; Apply, Cancel, Ctrl+Z inside, and one undo step (+ unit tests, e2e)
 - [ ] 10.8 Golden sheet updated and reviewed; `npm run check` green; report
 

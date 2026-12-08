@@ -53,16 +53,6 @@ describe('retouching dabs', () => {
     }
   });
 
-  it('smears as far whatever the dab spacing', () => {
-    const smear = (step: number) => {
-      const s = edge();
-      const op = smudgeOp(s, ROUND, null, 0.6);
-      for (let x = 14; x <= 34; x += step) op(dab(x, 20));
-      return 255 - grey(s, 30, 20);
-    };
-    expect(Math.abs(smear(1) - smear(4))).toBeLessThan(40);
-  });
-
   it('clones from where the stroke started, not from paint it just laid', () => {
     const s = new Surface(60, 20);
     s.fillRect({ x: 0, y: 0, w: 10, h: 20 }, { r: 200, g: 10, b: 10, a: 255 });

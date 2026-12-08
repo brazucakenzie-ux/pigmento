@@ -337,7 +337,7 @@ export const en = {
   'opt.spongeMode.desaturate': 'Desaturate',
   'group.retouch': 'Retouch',
   'tool.smudge': 'Smudge',
-  'tool.smudge.hint': 'Drag to push colours around, like a finger in wet paint.',
+  'tool.smudge.hint': 'Drag to push colours around, like a finger in wet paint. Strength is how far they go; with Finger painting, each stroke starts with colour 1.',
   'tool.blur': 'Blur',
   'tool.blur.hint': 'Paint to soften details, as far as Strength says; a new stroke softens them more. Bigger brushes blur wider.',
   'tool.sharpen': 'Sharpen',
@@ -393,6 +393,7 @@ export const en = {
   'opt.textBg.opaque': 'Opaque',
   'opt.zoomAmount': 'Zoom step',
   'opt.sampleAll': 'Sample all layers',
+  'opt.fingerPainting': 'Finger painting',
   'opt.shapeColors': 'Outline uses the primary colour, fill uses the secondary colour.',
   'opt.liveHint': 'Drag handles to adjust · Enter to apply · Esc to discard',
 
