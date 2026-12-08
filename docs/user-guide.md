@@ -116,6 +116,18 @@ The Brush tool works with any of 50 brushes: pencils, paints, airbrushes, chalk,
 - **Retouch** (in Home → Tools) holds the tools that change the picture where you paint: see [Retouching](#retouching).
 - **Stroke selection outline** and **Stroke path with brush** (Brushes tab) paint along an outline with the current brush. "Taper the ends" makes the stroke thin out like a pen.
 
+### Making your own brushes
+
+**New brush** in the Brushes tab opens the Brush Designer:
+
+- **Tip:** a built-in tip, the selection, an imported PNG, or a tip you draw yourself.
+- **Stroke:** spacing, scatter and random variation.
+- **Grain:** a paper texture with its scale, depth and blend.
+- **Dynamics:** a pen input and a response curve for any setting.
+- **Paint:** opacity, flow, wet mix and airbrush.
+
+The sample stroke at the top shows every change. Your brushes are kept in My brushes, and brush packs (`.pigmbrush`) share them between PCs.
+
 ### Retouching
 
 **Retouch** (Home → Tools) holds the tools that change what's already there rather than laying new paint. They work with any brush (the soft round one when Pigmento is new), its size, symmetry and stabiliser, and each stroke is one undo step.
@@ -129,18 +141,6 @@ The Brush tool works with any of 50 brushes: pencils, paints, airbrushes, chalk,
 - **Sponge** (H) makes colours richer (Saturate) or greyer (Desaturate), keeping their hue and lightness.
 - **Clone stamp** (J) copies one part of the picture onto another: Alt+click where to copy from, then paint.
 - **Liquify** (Ctrl+Shift+W) pushes the picture around like wet paint. Picking it starts liquifying the active layer; drag to **Push** pixels along, **Twirl** them round (Alt turns the other way), **Pinch** them in, **Bloat** them out, or **Restore** them as they were. Twirl, Pinch, Bloat and Restore keep working while you hold still. Pixels stay sharp however much you push them about. Nothing changes until **Apply** (Enter), which makes it one undo step; **Cancel** (Esc) drops it, and Ctrl+Z takes back the last stroke (Ctrl+Y puts it back). With a selection, only the selection changes.
-
-### Making your own brushes
-
-**New brush** in the Brushes tab opens the Brush Designer:
-
-- **Tip:** a built-in tip, the selection, an imported PNG, or a tip you draw yourself.
-- **Stroke:** spacing, scatter and random variation.
-- **Grain:** a paper texture with its scale, depth and blend.
-- **Dynamics:** a pen input and a response curve for any setting.
-- **Paint:** opacity, flow, wet mix and airbrush.
-
-The sample stroke at the top shows every change. Your brushes are kept in My brushes, and brush packs (`.pigmbrush`) share them between PCs.
 
 ## Effects
 
