@@ -287,6 +287,8 @@ export function installTestHook(): void {
       engine.setTool(id);
       engine.setToolOptions(id, { ...engine.options(id), ...options });
     },
+    /** A tool's options as set now. */
+    toolOptions: (id: string) => ({ ...engine.options(id) }),
     /** One layer's own pixel (not the picture's). */
     layerPixel: (id: string, x: number, y: number) => {
       const l = engine.doc.layerById(id);

@@ -1,5 +1,5 @@
 import { brushRegistry } from '@engine/brush/BrushRegistry';
-import { ScriptedStroke, type StrokePoint } from '@engine/brush/scriptedStroke';
+import { RETOUCH_KINDS, RETOUCH_LABEL, RETOUCH_STRENGTH, ScriptedRetouch, ScriptedStroke, type RetouchKind, type StrokePoint } from '@engine/brush/scriptedStroke';
 import { toHex8, type RGBA } from '@engine/core/color';
 import { rectUnion, type Point } from '@engine/core/geometry';
 import type { Layer } from '@engine/doc/Document';
@@ -163,6 +163,33 @@ export const PAINT_HANDLERS: Record<string, Handler> = {
     chooseLayer(args.layer);
     const layer = pixelLayer();
     const { points, length } = strokePoints(args.points);
+    const retouch = str(args.retouch);
+    if (retouch !== undefined) {
+      // A retouch stroke: Smudge, Blur, Sharpen, Dodge, Burn or Sponge along the points.
+      if (!(RETOUCH_KINDS as readonly string[]).includes(retouch)) throw new Error(`retouch can be ${RETOUCH_KINDS.join(', ')}.`);
+      const kind = retouch as RetouchKind;
+      const id = str(args.brush) ?? 'round-soft';
+      const def = brushRegistry.get(id);
+      if (!def) throw new Error(`There’s no brush ${id}. list_available with what: brushes lists them.`);
+      const brush = { settings: def.settings, size: num(args.size) ?? 30, kind, strength: num(args.strength) ?? RETOUCH_STRENGTH[kind] };
+      let stroke: ScriptedRetouch | null = null;
+      let fed = 0;
+      const feedTo = (n: number) => {
+        stroke ??= new ScriptedRetouch(engine, layer, brush, points[0]);
+        if (n > fed) stroke.add(points.slice(fed, n));
+        fed = Math.max(fed, n);
+      };
+      const done: Record<RetouchKind, string> = { smudge: 'Smudged', blur: 'Blurred', sharpen: 'Sharpened', dodge: 'Lightened (dodge)', burn: 'Darkened (burn)', saturate: 'Saturated', desaturate: 'Desaturated' };
+      return {
+        label: 'assistant.step.brush_stroke',
+        watch: () => playOut(watchMs(length), (t) => feedTo(Math.max(1, Math.ceil(t * points.length)))),
+        apply: () => {
+          feedTo(points.length);
+          const r = stroke!.end(RETOUCH_LABEL[kind]);
+          return { text: r ? `${done[kind]} along a stroke with ${def.name ?? id} on “${layer.name}”.` : 'The stroke changed nothing inside the picture (or the selection).', data: { area: r && { x: r.x, y: r.y, width: r.w, height: r.h } } };
+        },
+      };
+    }
     const id = str(args.brush) ?? 'round';
     const def = brushRegistry.get(id);
     if (!def) throw new Error(`There’s no brush ${id}. list_available with what: brushes lists them.`);

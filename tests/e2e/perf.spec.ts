@@ -346,6 +346,9 @@ test('3D: a brush stroke on a tilted piece stays within the latency budget', asy
 for (const [tool, name] of [
   ['blur', 'Blur'],
   ['sharpen', 'Sharpen'],
+  ['dodgeBurn', 'Dodge and burn'],
+  ['sponge', 'Sponge'],
+  ['smudge', 'Smudge'],
 ] as const) {
   test(`retouch: ${name} with a 300 px brush on a 4000 × 3000 picture stays within the latency budget`, async () => {
     test.setTimeout(120_000);
@@ -376,6 +379,38 @@ for (const [tool, name] of [
     expect((await page.evaluate(() => window.__pigmentoTest!.history())).length).toBe(steps + 6);
   });
 }
+
+test('retouch: Liquify with a 200 px brush on a 2000 × 1500 picture stays within the latency budget', async () => {
+  test.setTimeout(120_000);
+  h = await launchApp();
+  const { page } = h;
+  await ready(page);
+  await newImage(page, 2000, 1500);
+  await page.evaluate(() => {
+    const t = window.__pigmentoTest!;
+    const id = t.layers().activeId;
+    for (let x = 0; x < 2000; x += 40) t.fillLayer(id, x % 80 ? { r: 230, g: 190, b: 40, a: 255 } : { r: 40, g: 70, b: 200, a: 255 }, { x, y: 0, w: 40, h: 1500 });
+  });
+  await page.keyboard.press('Control+Shift+W');
+  await page.evaluate(() => window.__pigmentoTest!.useTool('liquify', { mode: 'push', size: 200, strength: 50 }));
+  const steps = (await page.evaluate(() => window.__pigmentoTest!.history())).length;
+  await page.evaluate(() => window.__pigmentoTest!.perfStart());
+  for (let i = 0; i < 6; i++) {
+    await drag(page, [
+      [200 + i * 300, 200],
+      [300 + i * 300, 750],
+      [200 + i * 300, 1300],
+    ]);
+  }
+  const lat = await page.evaluate(() => window.__pigmentoTest!.perfLatency());
+  console.warn('2000×1500, Liquify at 200 px, pointer → pixels (ms): median', lat.median?.toFixed(1), 'p95', lat.p95?.toFixed(1));
+  expect(lat.median).not.toBeNull();
+  expect(lat.median!).toBeLessThan(16);
+  // Still liquifying; Enter applies it all as one step.
+  expect(await page.evaluate(() => window.__pigmentoTest!.liveKind())).toBe('liquify');
+  await page.keyboard.press('Enter');
+  expect((await page.evaluate(() => window.__pigmentoTest!.history())).length).toBe(steps + 1);
+});
 
 test('3D: a still export of a shaded box of 1024 px faces at 4000 × 3000 in under 2 s', async () => {
   test.setTimeout(120_000);

@@ -2,6 +2,26 @@
 
 All notable changes to Pigmento. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.6.0] — 2026-12-08
+
+Better retouching: the Retouch tools reworked, and two new ones, Sponge and Liquify.
+
+### Strokes that build up like paint
+- Blur, Sharpen, Dodge and burn, and Sponge take an area as far as **Strength** says in one stroke, and no further however often you go over it; a new stroke adds more. They no longer depend on the brush's spacing or how fast you move.
+- **Sample all layers** (on Smudge, Blur, Sharpen, Dodge and burn, and Sponge) reads the picture as you see it and writes to the active layer, so retouching can go on an empty layer of its own.
+
+### The tools
+- **Blur** is a soft (Gaussian) blur that widens with the brush; a 300 px blur is as quick as a brush stroke.
+- **Sharpen** works on lightness only, with no coloured fringes or halos, and **Threshold** leaves smooth areas and noise alone.
+- **Dodge and burn** keep colours rich instead of washing them out or muddying them; **Protect tones** keeps them off pure white and black.
+- **Sponge** (new, H): Saturate or Desaturate, keeping hue and lightness.
+- **Smudge** cleans itself as Strength says (it used to pick up its own colour and turn to mud), and big brushes no longer leave stamped bands. **Finger painting** starts each stroke with colour 1.
+- **Liquify** (new, Ctrl+Shift+W): Push, Twirl, Pinch, Bloat and Restore, with pixels that stay sharp. It shows as you go; Apply (Enter) makes it one undo step, Cancel (Esc) drops it, and Ctrl+Z takes back a stroke. With a selection, only the selection changes.
+- The retouch tools' pen option is now called **Use pen pressure**.
+
+### AI assistants
+- `brush_stroke` can retouch along a stroke: `retouch` (smudge, blur, sharpen, dodge, burn, saturate or desaturate) and `strength`, watched and one undo step like the tools.
+
 ## [1.5.2] — 2026-12-06
 
 ### Fixed

@@ -11,7 +11,8 @@ export const STRENGTH = (def: number, labelKey: I18nKey = 'opt.strength'): Optio
 export const SAMPLE_ALL: OptionSpec = { key: 'sampleAll', type: 'toggle', labelKey: 'opt.sampleAll', default: false };
 
 const SIZE: OptionSpec = { key: 'size', type: 'slider', labelKey: 'opt.size', min: 1, max: 400, step: 1, unit: 'px', default: 30, presets: [10, 30, 60, 120], log: true };
-const PRESSURE: OptionSpec = { key: 'pressure', advanced: true, type: 'toggle', labelKey: 'opt.pressure', default: true };
+// Pressure works through the brush's own dynamics (the soft brush: how fast the effect builds up).
+const PRESSURE: OptionSpec = { key: 'pressure', advanced: true, type: 'toggle', labelKey: 'opt.usePressure', default: true };
 
 interface RetouchConfig {
   id: string;

@@ -385,6 +385,7 @@ export const en = {
   'opt.antialias': 'Smooth edges',
   'opt.pressure': 'Pressure changes size',
   'opt.pressureStrength': 'Pressure changes strength',
+  'opt.usePressure': 'Use pen pressure',
   'opt.font': 'Font',
   'opt.fontSize': 'Size',
   'opt.fontSizeUnit': 'Size unit',

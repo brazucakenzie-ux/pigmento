@@ -132,3 +132,50 @@ test('an assistant paints strokes, fills, lines, shapes, paths and text that you
   expect(await dark(750, 650, 80, 60)).toBe(0);
   expect(isColor(await px(550, 320), [0, 255, 255], 2)).toBe(true);
 });
+
+test('an assistant retouches along a stroke (blur, smudge, dodge and burn, sponge), watched, each one undo step', async () => {
+  const { page } = h;
+  const client = await connectStdio(h, clients);
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const r = await client.callTool({ name, arguments: args });
+    return { ok: !r.isError, text: firstText(r) };
+  };
+  const px = (x: number, y: number) => page.evaluate(([a, b]) => window.__pigmentoTest!.pixel(a, b), [x, y] as const);
+  const index = async () => (await page.evaluate(() => window.__pigmentoTest!.history())).index;
+  // Red on the left of x = 400, blue on the right, on the picture's layer.
+  await page.evaluate(() => {
+    const t = window.__pigmentoTest!;
+    const id = t.layers().activeId;
+    const { width, height } = t.doc();
+    t.fillLayer(id, { r: 220, g: 30, b: 30, a: 255 }, { x: 0, y: 0, w: 400, h: height });
+    t.fillLayer(id, { r: 30, g: 60, b: 210, a: 255 }, { x: 400, y: 0, w: width - 400, h: height });
+  });
+  const start = await index();
+
+  // Blur down the edge, watched: the edge softens there, and one undo step.
+  const blur = await call('brush_stroke', { points: [{ x: 400, y: 100 }, { x: 400, y: 300 }], retouch: 'blur', size: 40, strength: 1 });
+  expect(blur.ok, blur.text).toBe(true);
+  expect(blur.text).toMatch(/^Blurred along a stroke/);
+  expect((await px(396, 200)).b).toBeGreaterThan(60);
+  expect(await px(396, 500)).toEqual({ r: 220, g: 30, b: 30, a: 255 });
+  expect(await index()).toBe(start + 1);
+  await page.keyboard.press('Control+z');
+  expect(await px(396, 200)).toEqual({ r: 220, g: 30, b: 30, a: 255 });
+
+  // Smudge drags red into the blue.
+  await setAssistants(h, { pace: 'instant' });
+  expect((await call('brush_stroke', { points: [{ x: 360, y: 500 }, { x: 460, y: 500 }], retouch: 'smudge', size: 30, strength: 0.9 })).text).toMatch(/^Smudged/);
+  expect((await px(430, 500)).r).toBeGreaterThan(90);
+  // Burn darkens the red, keeping it red; desaturate greys the blue.
+  expect((await call('brush_stroke', { points: [{ x: 100, y: 650 }, { x: 300, y: 650 }], retouch: 'burn', size: 40, strength: 1 })).text).toMatch(/^Darkened \(burn\)/);
+  const burnt = await px(200, 650);
+  expect(burnt.r).toBeLessThan(200);
+  expect(burnt.r).toBeGreaterThan(burnt.g * 3);
+  expect((await call('brush_stroke', { points: [{ x: 500, y: 650 }, { x: 700, y: 650 }], retouch: 'desaturate', size: 40, strength: 1 })).text).toMatch(/^Desaturated/);
+  const grey = await px(600, 650);
+  expect(grey.b - grey.r).toBeLessThan(60);
+  expect(await index()).toBe(start + 3);
+  // An unknown retouch is refused, changing nothing.
+  expect((await call('brush_stroke', { points: [{ x: 1, y: 1 }], retouch: 'melt' })).ok).toBe(false);
+  expect(await index()).toBe(start + 3);
+});

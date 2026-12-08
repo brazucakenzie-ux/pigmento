@@ -12,6 +12,7 @@ export interface PigmentoTestHook {
   tool(): string;
   /** Pick a tool and set some of its options (the rest stay as they are). */
   useTool(id: string, options?: Record<string, unknown>): void;
+  toolOptions(id: string): Record<string, unknown>;
   /** One layer's own pixel (not the picture's); null if it isn't a pixels layer. */
   layerPixel(id: string, x: number, y: number): { r: number; g: number; b: number; a: number } | null;
   docToScreen(x: number, y: number): { x: number; y: number };
