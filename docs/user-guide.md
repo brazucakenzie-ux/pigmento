@@ -113,8 +113,22 @@ The Brush tool works with any of 50 brushes: pencils, paints, airbrushes, chalk,
 - **Symmetry** mirrors strokes left–right, top–bottom, both ways, or radially. Drag its centre to move it.
 - **Pen pressure** can change the size, opacity and more, depending on the brush. A mouse always paints at full pressure.
 - **Nib angle** (Calligraphy): the flat nib draws thin lines along it and thick lines across it. The pointer shows the nib as a line, and Nib angle in the options bar turns it (45° leans like "/").
-- **Retouch** (in Home → Tools) holds Smudge, Blur, Sharpen, Clone stamp and Dodge and burn. For the clone stamp, Alt+click where to copy from.
+- **Retouch** (in Home → Tools) holds the tools that change the picture where you paint: see [Retouching](#retouching).
 - **Stroke selection outline** and **Stroke path with brush** (Brushes tab) paint along an outline with the current brush. "Taper the ends" makes the stroke thin out like a pen.
+
+### Retouching
+
+**Retouch** (Home → Tools) holds the tools that change what's already there rather than laying new paint. They work with any brush (the soft round one when Pigmento is new), its size, symmetry and stabiliser, and each stroke is one undo step.
+
+- **Strength** says how far one stroke goes, as opacity does for paint: going over the same place again in one stroke doesn't take it further, and a new stroke does. Pen pressure works through the brush; with the soft round brush, the effect builds up faster the harder you press.
+- **Sample all layers** reads the picture as you see it and writes to the active layer, so you can retouch on an empty layer of its own and leave the picture as it was.
+- **Smudge** (K) drags colours along like a finger in wet paint, picking up what it passes over as it goes. Strength is how far they're dragged; at 100 % the first colours go all the way. With **Finger painting**, each stroke starts with colour 1 on the brush.
+- **Blur** (K) softens the picture, more widely with a bigger brush.
+- **Sharpen** (K) makes edges crisper, on lightness only, so it adds no coloured fringes or halos. **Threshold** leaves differences smaller than it alone, so smooth areas and noise stay as they are.
+- **Dodge and burn** (H) lightens (Dodge) or darkens (Burn) the shadows, midtones or highlights, keeping colours rich instead of washing them out or muddying them. **Protect tones**, on when Pigmento is new, keeps them off pure white and black.
+- **Sponge** (H) makes colours richer (Saturate) or greyer (Desaturate), keeping their hue and lightness.
+- **Clone stamp** (J) copies one part of the picture onto another: Alt+click where to copy from, then paint.
+- **Liquify** (Ctrl+Shift+W) pushes the picture around like wet paint. Picking it starts liquifying the active layer; drag to **Push** pixels along, **Twirl** them round (Alt turns the other way), **Pinch** them in, **Bloat** them out, or **Restore** them as they were. Twirl, Pinch, Bloat and Restore keep working while you hold still. Pixels stay sharp however much you push them about. Nothing changes until **Apply** (Enter), which makes it one undo step; **Cancel** (Esc) drops it, and Ctrl+Z takes back the last stroke (Ctrl+Y puts it back). With a selection, only the selection changes.
 
 ### Making your own brushes
 
@@ -395,7 +409,7 @@ File → Settings (Ctrl+Alt+S) has three pages:
 
 ## AI assistants
 
-An AI assistant can use Pigmento the way you do, through the Model Context Protocol (MCP). It looks at your picture, then paints, edits, animates, builds and paints 3D models, and saves, in the window you have open, while you watch. It works with any MCP client, such as Claude Desktop, Claude Code, VS Code and Cursor. Pigmento has no assistant of its own: you connect the one you use.
+An AI assistant can use Pigmento the way you do, through the Model Context Protocol (MCP). It looks at your picture, then paints, retouches, edits, animates, builds and paints 3D models, and saves, in the window you have open, while you watch. It works with any MCP client, such as Claude Desktop, Claude Code, VS Code and Cursor. Pigmento has no assistant of its own: you connect the one you use.
 
 ### Connecting an assistant
 
@@ -447,6 +461,8 @@ These are the defaults; F1 always shows the current ones.
 | Paste as new image | Ctrl+Alt+V |
 | Select all, Deselect, Invert selection | Ctrl+A, Ctrl+D, Ctrl+Shift+A |
 | Free transform | Ctrl+T |
+| Smudge, Blur, Sharpen (each press the next); Dodge and burn, Sponge; Clone stamp | K; H; J |
+| Liquify; apply, cancel it | Ctrl+Shift+W; Enter, Esc |
 | The picture's right-click menu | Menu key or Shift+F10 (with the picture focused) |
 | Resize, Canvas size | Ctrl+W, Ctrl+Shift+R |
 | Rotate right / left 90° | Ctrl+Period, Ctrl+Comma |
