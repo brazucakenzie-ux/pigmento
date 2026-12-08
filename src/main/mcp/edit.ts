@@ -134,7 +134,7 @@ export const PAINT_TOOLS: readonly ToolDef[] = [
     name: 'brush_stroke',
     title: 'Brush stroke',
     description:
-      'Paint a stroke through points on a pixels layer, with any brush (ids from list_available with what: brushes), as a person would drag it: pressure changes the width and opacity where the brush uses it. Stays inside the selection. With erase, or an eraser brush, it takes paint away.',
+      'Paint a stroke through points on a pixels layer, with any brush (ids from list_available with what: brushes), as a person would drag it: pressure changes the width and opacity where the brush uses it. Stays inside the selection. With erase, or an eraser brush, it takes paint away. With retouch, it changes the picture along the stroke instead, as the Retouch tools do: smudge drags colours along, blur softens, sharpen crisps edges, dodge lightens and burn darkens (midtones, keeping colours), saturate and desaturate (the Sponge) make colours richer or greyer; strength says how far one stroke goes.',
     input: {
       points: z
         .array(z.object({ x: z.number(), y: z.number(), pressure: z.number().min(0).max(1).optional().describe('Pen pressure, 0 to 1 (1 if left out).') }))
@@ -146,6 +146,8 @@ export const PAINT_TOOLS: readonly ToolDef[] = [
       opacity: z.number().min(0).max(1).optional().describe('0 to 1 (1 if left out).'),
       color: COLOR('The colour'),
       erase: z.boolean().optional().describe('Take paint away instead.'),
+      retouch: z.enum(['smudge', 'blur', 'sharpen', 'dodge', 'burn', 'saturate', 'desaturate']).optional().describe('Retouch along the stroke instead of painting (colour, opacity and erase are then not used; the brush is the soft round one and the size 30 if left out).'),
+      strength: z.number().min(0).max(1).optional().describe('With retouch: how far one stroke goes, 0 to 1 (the tool’s own if left out: 0.6 smudge, 0.3 dodge and burn, 0.5 the others).'),
       layer: ON_LAYER,
     },
   }),

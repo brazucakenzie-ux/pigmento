@@ -263,7 +263,7 @@ Permission: Draw and edit.
 
 ### `brush_stroke` (Brush stroke)
 
-Paint a stroke through points on a pixels layer, with any brush (ids from list_available with what: brushes), as a person would drag it: pressure changes the width and opacity where the brush uses it. Stays inside the selection. With erase, or an eraser brush, it takes paint away.
+Paint a stroke through points on a pixels layer, with any brush (ids from list_available with what: brushes), as a person would drag it: pressure changes the width and opacity where the brush uses it. Stays inside the selection. With erase, or an eraser brush, it takes paint away. With retouch, it changes the picture along the stroke instead, as the Retouch tools do: smudge drags colours along, blur softens, sharpen crisps edges, dodge lightens and burn darkens (midtones, keeping colours), saturate and desaturate (the Sponge) make colours richer or greyer; strength says how far one stroke goes.
 
 Permission: Draw and edit.
 
@@ -275,6 +275,8 @@ Permission: Draw and edit.
 | `opacity` (optional) | number 0 to 1 | 0 to 1 (1 if left out). |
 | `color` (optional) | string | The colour, #rrggbb or #rrggbbaa (the primary colour if left out). |
 | `erase` (optional) | boolean | Take paint away instead. |
+| `retouch` (optional) | `smudge`, `blur`, `sharpen`, `dodge`, `burn`, `saturate`, `desaturate` | Retouch along the stroke instead of painting (colour, opacity and erase are then not used; the brush is the soft round one and the size 30 if left out). |
+| `strength` (optional) | number 0 to 1 | With retouch: how far one stroke goes, 0 to 1 (the tool’s own if left out: 0.6 smudge, 0.3 dodge and burn, 0.5 the others). |
 | `layer` (optional) | string | The layer to work on (an id from get_picture_info); it becomes the active layer. The active layer if left out. |
 
 ### `draw_line` (Line)
