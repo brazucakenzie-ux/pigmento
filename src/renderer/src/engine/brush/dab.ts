@@ -133,12 +133,17 @@ export class DabCoverage {
   private lim2 = 0;
   private scale = 0;
 
-  fill(d: Dab, shape: DabShape, box: Rect, out: Float32Array): void {
-    out.fill(0, 0, box.w * box.h);
-    if (shape.tip !== 'round' || shape.pixel || shape.texture || d.roundness < 1) {
-      forEachDabPixel(d, shape, box, (x, y, c) => (out[(y - box.y) * box.w + (x - box.x)] = c));
-      return;
-    }
+  /**
+   * For a plain round dab, its coverage table by squared distance in radii (`table[(q * scale) | 0]`
+   * for q = squared distance / r², nothing at q ≥ lim2); null for other dabs.
+   */
+  round(d: Dab, shape: DabShape): { table: Float32Array; lim2: number; scale: number; r: number } | null {
+    if (shape.tip !== 'round' || shape.pixel || shape.texture || d.roundness < 1) return null;
+    this.prepare(d);
+    return { table: this.table, lim2: this.lim2, scale: this.scale, r: this.r };
+  }
+
+  private prepare(d: Dab): void {
     const r = Math.max(0.5, d.size / 2);
     const hard = Math.min(1, Math.max(0, d.hardness));
     if (r !== this.r || hard !== this.hard) {
@@ -151,6 +156,16 @@ export class DabCoverage {
       this.r = r;
       this.hard = hard;
     }
+  }
+
+  fill(d: Dab, shape: DabShape, box: Rect, out: Float32Array): void {
+    out.fill(0, 0, box.w * box.h);
+    if (shape.tip !== 'round' || shape.pixel || shape.texture || d.roundness < 1) {
+      forEachDabPixel(d, shape, box, (x, y, c) => (out[(y - box.y) * box.w + (x - box.x)] = c));
+      return;
+    }
+    this.prepare(d);
+    const r = this.r;
     const { table, lim2, scale } = this;
     const inv2 = 1 / (r * r);
     for (let y = box.y; y < box.y + box.h; y++) {

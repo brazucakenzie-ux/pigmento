@@ -887,9 +887,9 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
   - Strokes push a field of moves, and the picture is drawn from the snapshot through those moves each time. Pixels are resampled once from the original and stay sharp, however much they're pushed about.
   - Modes: Push, Twirl (Alt turns the other way), Pinch, Bloat and Restore (paints the moves away), with Size, Strength and pen pressure.
   - Apply or Enter makes it one undo step, and Cancel or Esc drops it. Ctrl+Z inside takes back the last stroke.
-- **Speed** (proposed for 10C): under 16 ms from pointer to pixels (median) for every retouch tool at 300 px on a 4000 × 3000 picture, and for Liquify at 200 px on a 2000 × 1500 layer.
-- **AI assistants** (proposed for 10C): `brush_stroke` takes the retouch tools (smudge, blur, sharpen, dodge, burn, sponge) as a new option, rather than a new tool; Liquify stays by hand.
-- **Left out of 1.6.0** (proposed): changes to Clone stamp (as agreed), a healing brush, and a separate Liquify window with a mesh view and freeze masks.
+- **Speed** (agreed for 10C on 2026-12-08, Smudge: "Make it fit"): under 16 ms from pointer to pixels (median) for every retouch tool at 300 px on a 4000 × 3000 picture, and for Liquify at 200 px on a 2000 × 1500 layer. Big smudges work on a coarser grid to fit.
+- **AI assistants** (agreed for 10C on 2026-12-08: "Yes, as proposed"): `brush_stroke` takes the retouch tools (smudge, blur, sharpen, dodge, burn, sponge) as a new option, rather than a new tool; Liquify stays by hand.
+- **Left out of 1.6.0** (agreed on 2026-12-08: "Yes, leave them out"): changes to Clone stamp, a healing brush, and a separate Liquify window with a mesh view and freeze masks.
 
 **Stop 10A — Blur, Sharpen, Dodge and burn, and Sponge (the tools that change the picture in place)**
 - [x] 10.1 A golden sheet for the retouch tools (`tests/golden/retouch.png`): each tool across the same colour stripes, thin lines and soft gradient at three sizes, written with `PIGMENTO_UPDATE_GOLDEN=1` and reviewed. First it records today's tools, so every change after shows on it (+ e2e)
@@ -925,7 +925,7 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
   - **For 10C:** Smudge at 300 px is over the budget; the other retouch tools' pen option says "Pressure changes size", though for them it changes flow; Liquify works on the layer even with Paint on piece on.
 
 **Stop 10C — Polish and release**
-- [ ] 10.9 Accessibility and speed: axe audit of the new options and of Liquify's options bar in light, dark and high contrast; the speed budgets above, made fast enough if missed, not lowered (+ e2e, perf e2e)
+- [x] 10.9 Accessibility and speed: axe audit of the new options and of Liquify's options bar in light, dark and high contrast; the speed budgets above, made fast enough if missed, not lowered (+ e2e, perf e2e). Nothing found by axe; Liquify's mode, size and strength set by keyboard. Smudge at 300 px went from 39 to 13.6 ms (its colours laid with each column's place worked out once and cell rows blended once a pixel row; its pick-up summed only at the cells' edges; steps of 10 % of its size, growing with the square root of the size from 150 px, the laying evened out for the step). In the app: Blur 14.1, Sharpen 14.7, Dodge and burn 8.7, Sponge 8.7, Smudge 13.6 ms at 300 px, and Liquify 8.5 ms at 200 px. The retouch tools' pen option now says "Use pen pressure" (it works through the brush's dynamics), Liquify's "Pressure changes strength"
 - [ ] 10.10 AI assistants: `brush_stroke` with the retouch tools, `docs/mcp.md` regenerated (+ e2e)
 - [ ] 10.11 User guide (Retouch), README, CHANGELOG 1.6.0, version 1.6.0
 - [ ] 10.12 `npm run check` green, installer rebuilt and smoke-tested; tag `v1.6.0` and publish the release; install it on this PC
