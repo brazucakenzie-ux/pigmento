@@ -3,7 +3,7 @@ import { paletteToJson, parsePalette } from '@engine/io/palette';
 import { MAX_PALETTE_COLORS, MAX_PALETTES, parseSettings } from '@shared/settings';
 import { activeIndex, addColor, addPalette, deletePalette, duplicatePalette, inUse, moveColor, removeColor, renamePalette, setActivePalette, topRowsFrom, type ColorSettings } from '../../src/renderer/src/ui/services/paletteOps';
 
-const colors = (palettes: { name: string; colors: string[] }[], active = 0): ColorSettings => ({ primary: '#000000ff', secondary: '#ffffffff', recent: [], palettes, active });
+const colors = (palettes: { name: string; colors: string[] }[], active = 0): ColorSettings => ({ primary: '#000000ff', secondary: '#ffffffff', recent: [], palettes, active, swatchSize: 'medium' });
 const hex = (i: number) => `#${i.toString(16).padStart(6, '0')}ff`;
 
 describe('palettes of custom colours in the settings', () => {
@@ -17,7 +17,7 @@ describe('palettes of custom colours in the settings', () => {
 
   it('starts with one empty palette, and keeps palettes as saved', () => {
     expect(parseSettings({}).colors.palettes).toEqual([{ name: '', colors: [] }]);
-    const saved = { primary: '#000000ff', secondary: '#ffffffff', recent: [], palettes: [{ name: '', colors: [] }, { name: 'Sea', colors: ['#003366ff'] }], active: 1 };
+    const saved = { primary: '#000000ff', secondary: '#ffffffff', recent: [], palettes: [{ name: '', colors: [] }, { name: 'Sea', colors: ['#003366ff'] }], active: 1, swatchSize: 'large' };
     expect(parseSettings({ colors: saved }).colors).toEqual(saved);
   });
 

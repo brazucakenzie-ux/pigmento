@@ -91,10 +91,12 @@ export const SettingsSchema = z.object({
       /** Named palettes of custom colours; `active` is the one in use (the ribbon's custom row, Add to custom colours). */
       palettes: z.array(CustomPaletteSchema).min(1).max(MAX_PALETTES).default([{ name: '', colors: [] }]),
       active: z.number().int().min(0).default(0),
+      /** Swatches in the Colours panel: 20, 28 or 36 px. */
+      swatchSize: z.enum(['small', 'medium', 'large']).default('medium'),
       /** The top rows' colours, when a palette replaces Pigmento's 24; missing = Pigmento's. */
       palette: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).min(1).max(256).optional(),
     })
-    .default({ primary: '#000000ff', secondary: '#ffffffff', recent: [], palettes: [{ name: '', colors: [] }], active: 0 }),
+    .default({ primary: '#000000ff', secondary: '#ffffffff', recent: [], palettes: [{ name: '', colors: [] }], active: 0, swatchSize: 'medium' }),
   tools: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   /** Brush library: starred brushes, in the order they were starred. */
   brushes: z
