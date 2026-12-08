@@ -81,7 +81,7 @@ export async function exportPaletteFile(): Promise<boolean> {
 }
 
 /** A palette's colours in the top rows, in place of Pigmento's 24. */
-export function useForTopRows(index: number): boolean {
+export function putInTopRows(index: number): boolean {
   return changeColors(topRowsFrom(useUi.getState().settings.colors, index));
 }
 

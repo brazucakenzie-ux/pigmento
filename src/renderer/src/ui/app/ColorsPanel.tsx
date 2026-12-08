@@ -5,7 +5,7 @@ import { Icon } from '../icons/Icon';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { engine } from '../state/engine';
 import { openDialog, updateSettings, useUi } from '../state/store';
-import { activePalette, addCustomColor, changeColors, exportPaletteFile, importPaletteFile, paletteName, resetPalette, useForTopRows } from '../services/palette';
+import { activePalette, addCustomColor, changeColors, exportPaletteFile, importPaletteFile, paletteName, resetPalette, putInTopRows } from '../services/palette';
 import { activeIndex, inUse, moveColor, removeColor, setActivePalette } from '../services/paletteOps';
 
 /** Swatch sizes in the Colours panel (px). */
@@ -220,7 +220,7 @@ export function PaletteMenuButton({ sizes = false }: { sizes?: boolean }) {
         <MenuItem label={t('palette.import')} close={close} onSelect={() => void importPaletteFile()} />
         <MenuItem label={t('palette.export')} close={close} disabled={p.colors.length === 0} onSelect={() => void exportPaletteFile()} />
         <MenuSeparator />
-        <MenuItem label={t('palette.useTopRows')} close={close} disabled={p.colors.length === 0} onSelect={() => useForTopRows(index)} />
+        <MenuItem label={t('palette.useTopRows')} close={close} disabled={p.colors.length === 0} onSelect={() => putInTopRows(index)} />
         <MenuItem label={t('palette.reset')} close={close} disabled={!colors.palette} onSelect={resetPalette} />
         {sizes ? (
           <>
