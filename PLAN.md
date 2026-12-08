@@ -913,7 +913,7 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
 
 **Stop 10B — Smudge and Liquify (the tools that move paint)**
 - [x] 10.6 Smudge that picks up before it lays down, read and laid between pixels, with its own fine spacing and Strength as how far it drags; Finger painting and Sample all layers. Its own steps are 8 % of its size; the colours it carries are held a quarter of a step apart and swept along each step as it lays them, so sharp colours aren't stamped a step apart (the old bands) (+ unit tests: a smear fades over the expected distance, further with more strength, and all the way at 100 %; no bands; the same at any brush spacing; Finger painting; Sample all layers; e2e)
-- [ ] 10.7 Liquify: a mode with a field of moves over the layer's (or selection's) snapshot, drawn from the original each time; Push, Twirl, Pinch, Bloat and Restore, with size, strength and pressure; Apply, Cancel, Ctrl+Z inside, and one undo step (+ unit tests, e2e)
+- [x] 10.7 Liquify: a mode with a field of moves over the layer's (or selection's) snapshot, drawn from the original each time; Push, Twirl, Pinch, Bloat and Restore, with size, strength and pressure; Apply, Cancel, Ctrl+Z inside, and one undo step. In the Retouch menu and on Ctrl+Shift+W; picked after selecting, it keeps the selection. The field is on a 2 px grid (4 px above 16 MP); about 7 ms a pointer move at 200 px on 2000 × 1500 (+ unit tests: each mode, sharp after pushing back and forth, the layer untouched until applied, undo and redo of strokes, only inside a selection, the picture's edges; e2e)
 - [ ] 10.8 Golden sheet updated and reviewed; `npm run check` green; report
 
 **Stop 10C — Polish and release**

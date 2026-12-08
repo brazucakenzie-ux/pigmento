@@ -43,6 +43,7 @@ import { CodecClient, type DecodedImage } from './io/CodecClient';
 import { MAX_DIMENSION, MAX_PIXELS } from './io/protocol';
 import { FloatObject, rectOutline } from './live/FloatObject';
 import { TransformObject, type TransformInfo } from './live/TransformObject';
+import { LiquifyObject } from './live/LiquifyObject';
 import { rectQuad, type TransformParams } from './raster/warp';
 import { BUILTIN_PATTERNS, patternById, renderPattern, tileInto } from './raster/patterns';
 import { guide, reframeGuides, scaleGuides, type Guide } from './doc/guides';
@@ -626,7 +627,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
       index: this.history.index,
       length: this.history.length,
       canUndo: this.history.canUndo || this._live !== null,
-      canRedo: this.history.canRedo && this._live === null,
+      canRedo: (this.history.canRedo && this._live === null) || (this._live instanceof LiquifyObject && this._live.canRedo),
       dirty: this.history.isDirty,
       entries: this.history.entries(),
       initialLabel: this.history.initialLabel,
@@ -1006,7 +1007,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
     }
     old.deactivate?.(this);
     const next = this.tools.get(id)!;
-    if (old.group === 'selection' && next.group !== 'selection') this.setSelection(null);
+    if (old.group === 'selection' && next.group !== 'selection' && !next.keepsSelection) this.setSelection(null);
     // Temporary tools (picker, zoom, free transform) hand back to the tool used before them.
     if (old.id !== 'picker' && old.id !== 'zoom' && !old.hidden) this.previousToolId = old.id;
     this.activeToolId = id;
@@ -1082,6 +1083,7 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
       };
       this.emit('transform', obj.info());
     }
+    if (obj instanceof LiquifyObject) obj.onHistory = () => this.emitHistory();
     if (obj.layerFilter) {
       this.addLayerFilter(obj.layerFilter);
       this.syncActiveLayer(obj.filterBounds?.() ?? null);
@@ -1291,6 +1293,13 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
   }
 
   undo(): void {
+    // Inside Liquify, undo takes back its last stroke.
+    const liquify = this._live instanceof LiquifyObject ? this._live : null;
+    if (liquify?.canUndo) {
+      liquify.undo();
+      this.syncActiveLayer(liquify.flush());
+      return;
+    }
     if (this._live) {
       // Undo while editing discards the live object (it isn't in the history yet).
       this.cancelLive();
@@ -1300,6 +1309,12 @@ export class Engine extends Emitter<EngineEvents> implements ToolContext, Comman
   }
 
   redo(): void {
+    const liquify = this._live instanceof LiquifyObject ? this._live : null;
+    if (liquify?.canRedo) {
+      liquify.redo();
+      this.syncActiveLayer(liquify.flush());
+      return;
+    }
     if (this._live) return;
     this.history.redo();
   }
