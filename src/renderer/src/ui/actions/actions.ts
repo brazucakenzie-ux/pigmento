@@ -616,7 +616,8 @@ function toolActions(): Action[] {
     labelKey: tool.labelKey,
     icon: tool.icon,
     group: 'tools' as const,
-    shortcut: tool.shortcut ? [tool.shortcut.toUpperCase()] : undefined,
+    // A letter (B, K…), or a combination such as Liquify's Ctrl+Shift+W.
+    shortcut: tool.shortcut ? [tool.shortcut.length === 1 ? tool.shortcut.toUpperCase() : tool.shortcut] : undefined,
     run: () => engine.setTool(tool.id),
     checked: (s: UiState) => s.tool === tool.id,
   }));

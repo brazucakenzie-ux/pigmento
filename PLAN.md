@@ -873,16 +873,17 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
 - **Sample all layers** (agreed: "Off by default"): an option on Smudge, Blur, Sharpen, Dodge and burn, and Sponge, off when Pigmento is new.
 - **Blur** (agreed: "Follows the brush size", no slider of its own): Gaussian, its width following the brush (about a tenth of the size, at least 1 px), worked out in separable passes so a 400 px brush stays fast. Edges into transparency don't darken.
 - **Sharpen** (agreed: "Yes, as proposed"): an unsharp mask on lightness only (no coloured fringes), worked out from the snapshot, with its overshoot limited and a Threshold option so smooth areas and noise are left alone.
-- **Smudge** (proposed for 10B):
+- **Smudge** (agreed for 10B on 2026-12-07: "Yes, as proposed"):
   - It picks up what's under it before laying its colours down, so it cleans itself as Strength says. At 100 %, it never cleans (finger painting through to the end).
   - Its colours are read and laid between pixels (bilinear), with a fine spacing of its own whatever the brush's, so there are no bands.
-  - Finger painting is a new option.
+  - Finger painting is a new option (each stroke starts with colour 1 on the brush), and so is Sample all layers.
 - **Dodge, burn and sponge** (agreed: "Yes, as proposed"; Sponge agreed: "Its own tool", beside Dodge and burn):
   - Dodge and burn change lightness in a perceptual colour space (OKLab), keeping hue and saturation.
   - Protect tones, on by default, stops them clipping to white or black.
   - Sponge raises or lowers saturation in the same space: Saturate or Desaturate, with Strength.
-- **Liquify** (proposed for 10B): a mode like Free transform.
-  - Picking it starts liquifying the active layer (or the selection).
+- **Liquify** (agreed for 10B on 2026-12-07: the modes "The five proposed", the rest as below): a mode like Free transform.
+  - Picking it from the Retouch menu, or **Ctrl+Shift+W** (agreed: Ctrl+Shift+X, as in other painting apps, is Crop in Pigmento, as in Paint), starts liquifying the active layer.
+  - With a selection (agreed: "Only inside it"), only the selected pixels change, faded by the selection's soft edge, though strokes can pull pixels in from just outside it.
   - Strokes push a field of moves, and the picture is drawn from the snapshot through those moves each time. Pixels are resampled once from the original and stay sharp, however much they're pushed about.
   - Modes: Push, Twirl (Alt turns the other way), Pinch, Bloat and Restore (paints the moves away), with Size, Strength and pen pressure.
   - Apply or Enter makes it one undo step, and Cancel or Esc drops it. Ctrl+Z inside takes back the last stroke.
@@ -911,9 +912,17 @@ Decisions (agreed with the user on 2026-12-07; the rest proposed, to agree at th
   - **Tests:** a full-strength Sponge stroke with the soft brush (flow 0.6, hardness 0) reaches about 98 % in one pass, as paint does, so the e2e asks for almost grey rather than exactly grey.
 
 **Stop 10B — Smudge and Liquify (the tools that move paint)**
-- [ ] 10.6 Smudge that picks up before it lays down, read and laid between pixels, with its own fine spacing and Strength as how far it drags; Finger painting (+ unit tests: a smear fades over the expected distance, no bands; e2e)
-- [ ] 10.7 Liquify: a mode with a field of moves over the layer's (or selection's) snapshot, drawn from the original each time; Push, Twirl, Pinch, Bloat and Restore, with size, strength and pressure; Apply, Cancel, Ctrl+Z inside, and one undo step (+ unit tests, e2e)
-- [ ] 10.8 Golden sheet updated and reviewed; `npm run check` green; report
+- [x] 10.6 Smudge that picks up before it lays down, read and laid between pixels, with its own fine spacing and Strength as how far it drags; Finger painting and Sample all layers. Its own steps are 8 % of its size; the colours it carries are held a quarter of a step apart and swept along each step as it lays them, so sharp colours aren't stamped a step apart (the old bands) (+ unit tests: a smear fades over the expected distance, further with more strength, and all the way at 100 %; no bands; the same at any brush spacing; Finger painting; Sample all layers; e2e)
+- [x] 10.7 Liquify: a mode with a field of moves over the layer's (or selection's) snapshot, drawn from the original each time; Push, Twirl, Pinch, Bloat and Restore, with size, strength and pressure; Apply, Cancel, Ctrl+Z inside, and one undo step. In the Retouch menu and on Ctrl+Shift+W; picked after selecting, it keeps the selection. The field is on a 2 px grid (4 px above 16 MP); about 7 ms a pointer move at 200 px on 2000 × 1500 (+ unit tests: each mode, sharp after pushing back and forth, the layer untouched until applied, undo and redo of strokes, only inside a selection, the picture's edges; e2e)
+- [x] 10.8 Golden sheet updated and reviewed; `npm run check` green; report
+- Stop 10B notes: lint, type-check, 867 unit tests and 227 e2e tests pass (22 opt-in skipped).
+  - **Smudge:** it picks up what was under it before it lays its colours down, so it cleans itself: at 60 %, red dragged into white has faded about twice as much 12 brush widths on as with the old one (which picked up its own colour), and by 22 it has gone, where the old one still left a tint. The old one stamped sharp colours a step apart (the golden sheet's bands: ripples up to 5.5 levels along a 120 px smear); now within 1.5, which is rounding. It steps 8 % of its size, carries its colours on cells a quarter of a step apart (each the average of the square under it, from running sums, wherever it falls between pixels), and sweeps them along each step as it lays them. Tried and dropped: finer steps alone (45 ms a pointer move at 40 px), and cells a whole number of pixels wide (stripes, as cells met the pixel grid differently at each step).
+  - **Finger painting and Sample all layers** on Smudge: a stroke starts with colour 1 and smears it out; Sample all layers picks up the picture as seen and lays it over the layer, so smudging can go on an empty layer.
+  - **Liquify:** a mode like Free transform, from the Retouch menu or Ctrl+Shift+W (Ctrl+Shift+X is Crop). Strokes change a field of moves (on a 2 px grid, 4 px above 16 MP) and every pixel is drawn once from the layer as it was, so pixels stay sharp however much they're pushed about. Push, Twirl (Alt the other way), Pinch, Bloat and Restore, the last four also while the pointer is held still; pen pressure changes strength. Shown in place through the layer's display filter; Apply or Enter makes it one undo step, Cancel or Esc drops it, and Ctrl+Z and Ctrl+Y inside take back and put back strokes. With a selection only the selected pixels change, faded by its soft edge; picking Liquify after selecting keeps the selection (other tools still drop it, as in Paint).
+  - **A bug caught on the way:** the liquified copy first wrote into the tiles it shared with the layer (a snapshot copies a tile before writing only inside an edit), so the layer itself changed before Apply. It's kept inside an edit now, and a unit test checks the layer is untouched until Apply.
+  - **Speed so far** (measured in the unit runner at the perf test's pace, 183 px a pointer move; 10C measures in the app): Smudge about 12 ms a move at 40 px, 20 at 120 and 39 at 300 (the old one 4.5, 12 and 31, with its bands); Liquify about 7 ms at 200 px on 2000 × 1500, after its drawing loop went from 68 ms to that.
+  - **Golden sheet:** regenerated with Liquify Push and Twirl rows (each cell its own session, applied) and reviewed: Smudge's 120 px smear is smooth, Push sweeps the stripes along the stroke, Twirl curls them.
+  - **For 10C:** Smudge at 300 px is over the budget; the other retouch tools' pen option says "Pressure changes size", though for them it changes flow; Liquify works on the layer even with Paint on piece on.
 
 **Stop 10C — Polish and release**
 - [ ] 10.9 Accessibility and speed: axe audit of the new options and of Liquify's options bar in light, dark and high contrast; the speed budgets above, made fast enough if missed, not lowered (+ e2e, perf e2e)

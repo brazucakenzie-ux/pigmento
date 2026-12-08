@@ -112,3 +112,42 @@ test('Sponge greys colours where you paint, and Dodge lightens them keeping thei
   expect(light.b).toBeGreaterThan(light.r + 60);
   expect((await page.evaluate(() => window.__pigmentoTest!.history())).index).toBe(steps + 2);
 });
+
+test('Smudge with Finger painting starts with colour 1 and smears it out; with Sample all layers it smudges onto an empty layer', async () => {
+  h = await launchApp();
+  await ready(h.page);
+  const { page } = h;
+  const base = await page.evaluate(() => window.__pigmentoTest!.layers().activeId);
+  const steps = (await page.evaluate(() => window.__pigmentoTest!.history())).index;
+  // Colour 1 is black; the new picture's layer is empty.
+  await page.evaluate(() => window.__pigmentoTest!.useTool('smudge', { size: 30, strength: 70, finger: true, sampleAll: false }));
+  await drag(page, [
+    [200, 200],
+    [400, 200],
+    [600, 200],
+  ]);
+  // Black, laid thickly where the stroke starts and wearing off along it.
+  const near = (await layerPixel(page, base, 215, 200))!;
+  const far = (await layerPixel(page, base, 590, 200))!;
+  expect(near).toMatchObject({ r: 0, g: 0, b: 0 });
+  expect(near.a).toBeGreaterThan(150);
+  expect(far.a).toBeLessThan(near.a - 100);
+  expect((await page.evaluate(() => window.__pigmentoTest!.history())).index).toBe(steps + 1);
+  await page.keyboard.press('Control+z');
+  expect((await layerPixel(page, base, 215, 200))!.a).toBe(0);
+
+  // Red and blue below, an empty layer above: smudging red into the blue paints on the empty layer only.
+  await redBlue(page);
+  const top = await page.evaluate(() => window.__pigmentoTest!.addLayer());
+  await page.evaluate(() => window.__pigmentoTest!.useTool('smudge', { size: 40, strength: 80, finger: false, sampleAll: true }));
+  await drag(page, [
+    [330, 300],
+    [400, 300],
+    [470, 300],
+  ]);
+  expect(await layerPixel(page, base, 430, 300)).toEqual(BLUE);
+  const p = (await layerPixel(page, top, 430, 300))!;
+  expect(p.a).toBeGreaterThan(60);
+  expect(p.r).toBeGreaterThan(p.b);
+  expect((await layerPixel(page, top, 430, 600))!.a).toBe(0);
+});

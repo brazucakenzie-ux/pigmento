@@ -250,6 +250,8 @@ export interface Tool {
   readonly order: number;
   /** Not shown in the ribbon or menus (a mode entered by a command, like free transform). */
   readonly hidden?: boolean;
+  /** Picking it from a selection tool keeps the selection (Liquify works inside it); other tools drop it, as in Paint. */
+  readonly keepsSelection?: boolean;
   /** Draws with brush symmetry (the options bar shows its control). */
   readonly symmetry?: boolean;
   /** Picked from the Shapes tab's gallery rather than a button in the Home tab. */

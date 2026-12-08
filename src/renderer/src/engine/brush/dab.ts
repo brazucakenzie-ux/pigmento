@@ -117,6 +117,59 @@ export function forEachDabPixel(d: Dab, shape: DabShape, sub: Rect, fn: (x: numb
   }
 }
 
+/** Most steps in a plain round dab's table of coverage by squared distance. */
+const RING_MAX = 4096;
+
+/**
+ * Fills in a dab's coverage, as forEachDabPixel gives it, for every pixel of a box (row by row,
+ * box.w × box.h, 0 where it doesn't reach). Plain round dabs (no image tip, grain, pixel mode or
+ * squash) take it from a table by squared distance, kept while the size and hardness stay the
+ * same, and visit only the pixels inside the circle: much faster for big brushes.
+ */
+export class DabCoverage {
+  private readonly table = new Float32Array(RING_MAX + 1);
+  private r = -1;
+  private hard = -1;
+  private lim2 = 0;
+  private scale = 0;
+
+  fill(d: Dab, shape: DabShape, box: Rect, out: Float32Array): void {
+    out.fill(0, 0, box.w * box.h);
+    if (shape.tip !== 'round' || shape.pixel || shape.texture || d.roundness < 1) {
+      forEachDabPixel(d, shape, box, (x, y, c) => (out[(y - box.y) * box.w + (x - box.x)] = c));
+      return;
+    }
+    const r = Math.max(0.5, d.size / 2);
+    const hard = Math.min(1, Math.max(0, d.hardness));
+    if (r !== this.r || hard !== this.hard) {
+      const aa = 1 / r;
+      this.lim2 = (1 + aa) * (1 + aa);
+      // About a 128th of a pixel apart at the rim.
+      const steps = Math.min(RING_MAX, Math.max(256, Math.ceil(r * 64)));
+      for (let i = 0; i <= steps; i++) this.table[i] = tipCoverage(Math.sqrt((i / steps) * this.lim2), hard, aa);
+      this.scale = steps / this.lim2;
+      this.r = r;
+      this.hard = hard;
+    }
+    const { table, lim2, scale } = this;
+    const inv2 = 1 / (r * r);
+    for (let y = box.y; y < box.y + box.h; y++) {
+      const dy = y + 0.5 - d.y;
+      const dy2 = dy * dy * inv2;
+      if (dy2 >= lim2) continue;
+      const half = Math.sqrt(lim2 - dy2) * r;
+      const xa = Math.max(box.x, Math.floor(d.x - 0.5 - half));
+      const xb = Math.min(box.x + box.w - 1, Math.ceil(d.x - 0.5 + half));
+      const row = (y - box.y) * box.w - box.x;
+      for (let x = xa; x <= xb; x++) {
+        const dx = x + 0.5 - d.x;
+        const q = dx * dx * inv2 + dy2;
+        if (q < lim2) out[row + x] = table[(q * scale) | 0];
+      }
+    }
+  }
+}
+
 /** Paint a dab onto a pixel view: its colour laid over what's there with alpha × coverage. */
 export function paintDab(view: PixelView, sub: Rect, d: Dab, shape: DabShape): void {
   const data = view.data;

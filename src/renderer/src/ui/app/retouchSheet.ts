@@ -11,6 +11,8 @@ export const RETOUCH_ROWS: { id: string; tool: string; options: Record<string, u
   { id: 'burn', tool: 'dodgeBurn', options: { mode: 'burn' } },
   { id: 'saturate', tool: 'sponge', options: { mode: 'saturate' } },
   { id: 'desaturate', tool: 'sponge', options: { mode: 'desaturate' } },
+  { id: 'liquify-push', tool: 'liquify', options: { mode: 'push' } },
+  { id: 'liquify-twirl', tool: 'liquify', options: { mode: 'twirl' } },
 ];
 
 /** Brush sizes, a column each. */
@@ -73,6 +75,8 @@ export async function retouchSheet(cellW: number, cellH: number): Promise<{ ids:
     RETOUCH_SIZES.forEach((size, c) => {
       const ox = c * cellW;
       const oy = r * cellH;
+      // Liquify works on the layer as it was when it started: a session for each cell, started by the stroke.
+      engine.cancelLive();
       layer.surface.writeRect({ x: ox, y: oy, w: cellW, h: cellH }, { data: pattern, stride: cellW, ox, oy });
       engine.setToolOptions(row.tool, { ...defaultOptions(tool), size, ...row.options });
       const ev = (x: number, y: number): ToolPointerEvent => {
@@ -85,6 +89,8 @@ export async function retouchSheet(cellW: number, cellH: number): Promise<{ ids:
       tool.pointerDown(engine, ev(x0, yAt(x0)));
       for (let x = x0 + 3; x <= x1; x += 3) tool.pointerMove(engine, ev(x, yAt(x)));
       tool.pointerUp(engine, ev(x1, yAt(x1)));
+      // Liquify's stroke shows until it's applied.
+      engine.commitLive();
       ids.push(`${row.id}-${size}`);
     });
   });
