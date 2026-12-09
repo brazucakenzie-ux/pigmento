@@ -37,6 +37,16 @@ Pigmento is a painting app for Windows 11 with the classic Paint layout. It also
 
 The [user guide](docs/user-guide.md) explains everything; it's also in the app under Help → User guide.
 
+## Made with Pigmento
+
+Drawings and animations painted in Pigmento.
+
+![A knight on a horse in blue and gold, riding through a windswept green valley beside a river, with smoke rising from a fire in the distance under a hazy sun](docs/gallery/knight-by-the-river.png)
+
+[![A small boat crossing a deep blue sea under a bright sky with clouds, leaving a white wake](docs/gallery/boat-at-sea.webp)](docs/gallery/boat-at-sea.mp4)
+
+*A boat at sea, animated in Pigmento. Click it for the [MP4](docs/gallery/boat-at-sea.mp4).*
+
 ## Installing
 
 Download the latest version from the [Releases page](https://github.com/brazucakenzie-ux/pigmento/releases/latest) (Windows 11, 64-bit), or build it yourself (see below). There are two ways to run it:
